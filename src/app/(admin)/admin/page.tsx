@@ -105,7 +105,11 @@ export default function AdminSettingsPage() {
 									<h2 className="text-base font-semibold leading-none">{t(section.titleKey)}</h2>
 								</CardHeader>
 								<CardContent className="pt-4">
-									<p className="text-sm text-neutral-500">{t(section.descriptionKey)}</p>
+									<p className="text-sm text-neutral-500">
+										{section.href === "/accounts"
+											? "Manage staff profiles, department inboxes (hr@, support@), directory roles, Discord links, and Flectar keys."
+											: t(section.descriptionKey)}
+									</p>
 								</CardContent>
 							</Card>
 						</Link>

@@ -1,4 +1,5 @@
 import type { Account } from "./types";
+import type { CompanyDirectoryEntry } from "@/lib/company/directory";
 
 export type AccountsTableProps = {
 	accounts: Account[];
@@ -13,6 +14,7 @@ export type AccountsTableProps = {
 	onMintFlectarKey?: (account: Account) => void;
 	mintingId?: string | null;
 	onEditDirectory?: (account: Account) => void;
+	directoryById?: Record<string, CompanyDirectoryEntry>;
 };
 
 export type DeleteAccountsDialogProps = {

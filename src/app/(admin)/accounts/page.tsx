@@ -56,6 +56,9 @@ export default function AccountsPage() {
 	const [domainId, setDomainId] = useState("");
 	const [role, setRole] = useState<"admin" | "user">("user");
 	const [password, setPassword] = useState("");
+	const [newPosition, setNewPosition] = useState("");
+	const [newDiscordUsername, setNewDiscordUsername] = useState("");
+	const [newDiscordUserId, setNewDiscordUserId] = useState("");
 	const [useAllDomains, setUseAllDomains] = useState(false);
 	const [aliases, setAliases] = useState<AccountAliasDraft[]>([]);
 	const [loading, setLoading] = useState(true);
@@ -181,14 +184,29 @@ export default function AccountsPage() {
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ username, domainId, password, role, useAllDomains, aliases: aliases.map(({ domainId, localPart }) => ({ domainId, localPart })) }),
 			});
-			const data = (await response.json()) as AccountResponse;
+			const data = (await response.json()) as AccountResponse & { account?: { id: string } };
 			if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : t("accounts.checkDetails"));
+			if (data.account?.id && (newPosition.trim() || newDiscordUsername.trim() || newDiscordUserId.trim())) {
+				await authFetch("/api/company-directory", {
+					method: "PATCH",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						entryId: `user:${data.account.id}`,
+						position: newPosition.trim(),
+						discordUsername: newDiscordUsername.trim(),
+						discordUserId: newDiscordUserId.trim(),
+					}),
+				}).catch(() => {});
+			}
 			setUsername("");
 			setPassword("");
+			setNewPosition("");
+			setNewDiscordUsername("");
+			setNewDiscordUserId("");
 			setUseAllDomains(false);
 			setAliases([]);
 			setCreateOpen(false);
-			await loadAccounts();
+			await Promise.all([loadAccounts(), loadDirectory()]);
 		} catch (error) {
 			setMessage(error instanceof Error ? error.message : t("accounts.createFailed"));
 		} finally {
@@ -251,7 +269,7 @@ export default function AccountsPage() {
 				<h2 className="text-sm font-semibold uppercase tracking-wide text-neutral-500">Staff Profiles (Individual Logins)</h2>
 				<span className="text-xs text-neutral-500">{accounts.length} profile(s)</span>
 			</div>
-			<AccountsTable accounts={accounts} currentUserId={currentUser?.id} isPrimaryAdmin={!!currentUser?.isPrimaryAdmin} loading={loading} selected={selected} onSelectedChange={setSelected} onDeleteSelected={() => setDeleteOpen(true)} onRestore={restoreAccount} restoringId={restoringId} onMintFlectarKey={canManage ? mintFlectarKey : undefined} mintingId={mintingId} onEditDirectory={canManage ? (acc) => {
+			<AccountsTable accounts={accounts} currentUserId={currentUser?.id} isPrimaryAdmin={!!currentUser?.isPrimaryAdmin} loading={loading} selected={selected} onSelectedChange={setSelected} onDeleteSelected={() => setDeleteOpen(true)} onRestore={restoreAccount} restoringId={restoringId} onMintFlectarKey={canManage ? mintFlectarKey : undefined} mintingId={mintingId} directoryById={directoryById} onEditDirectory={canManage ? (acc) => {
 				const existing = directoryById[`user:${acc.id}`];
 				setEditingDirectory(existing ?? {
 					id: `user:${acc.id}`,
@@ -284,12 +302,15 @@ export default function AccountsPage() {
 						{canManage && <Button variant="outline" size="sm" onClick={() => setDeptOpen(true)}><Plus className="h-4 w-4" />Create Department Inbox</Button>}
 					</div>
 				) : (
-					sharedMailboxes.map((mbx) => (
+					sharedMailboxes.map((mbx) => {
+						const dir = directoryById[`mailbox:${mbx.id}`];
+						return (
 						<div key={mbx.id} className="flex items-center justify-between gap-4 border-b border-neutral-100 px-5 py-3.5 last:border-b-0 hover:bg-neutral-50">
 							<div className="min-w-0">
-								<div className="flex items-center gap-2">
+								<div className="flex flex-wrap items-center gap-1.5">
 									<span className="truncate font-semibold text-neutral-900">{mbx.displayName || mbx.localPart}</span>
-									<span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">Department</span>
+									<span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-700">{dir?.position || "Department"}</span>
+									{dir?.discordUsername && <span className="rounded-full bg-[#5865F2]/10 px-2 py-0.5 text-[11px] font-medium text-[#5865F2]">@{dir.discordUsername}</span>}
 								</div>
 								<span className="block truncate text-sm text-neutral-500">{mbx.localPart}@{mbx.hostname}</span>
 							</div>
@@ -328,7 +349,8 @@ export default function AccountsPage() {
 								</Link>
 							</div>
 						</div>
-					))
+						);
+					})
 				)}
 			</div>
 		</div>
@@ -411,6 +433,11 @@ export default function AccountsPage() {
 			<div className="space-y-2"><Label htmlFor="account-username">{t("auth.email")}</Label><div className="flex h-10 overflow-hidden rounded-md border border-neutral-200 bg-white"><Input id="account-username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder={t("accounts.username")} className="min-w-0 flex-1 rounded-none border-0 shadow-none" required /><span className="flex items-center text-sm text-neutral-500">@</span><Select aria-label={t("accounts.domain")} value={domainId} onChange={(event) => setDomainId(event.target.value)} containerClassName="min-w-0 max-w-[55%] shrink-0 rounded-none border-0 px-0" className="bg-transparent px-3 text-sm" required><option value="">{t("accounts.selectDomain")}</option>{domains.map((domain) => <option key={domain.id} value={domain.id}>{domain.hostname}</option>)}</Select></div></div>
 			<div className="space-y-2"><Label htmlFor="account-password">{t("auth.password")}</Label><Input id="account-password" type="password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} required /></div>
 			{canChooseRole && <div className="space-y-2"><Label htmlFor="account-role">{t("accounts.role")}</Label><Select id="account-role" value={role} onChange={(event) => setRole(event.target.value as "admin" | "user")} containerClassName="h-10 w-full bg-white px-0" className="px-3 text-sm"><option value="user">{t("accounts.roleUser")}</option><option value="admin">{t("accounts.roleAdmin")}</option></Select></div>}
+			<div className="grid gap-3 sm:grid-cols-2">
+				<div className="space-y-1.5"><Label htmlFor="account-position">Position / Title (optional)</Label><Input id="account-position" value={newPosition} onChange={(event) => setNewPosition(event.target.value)} placeholder="e.g. Support Lead" /></div>
+				<div className="space-y-1.5"><Label htmlFor="account-discord-user">Discord Username (optional)</Label><Input id="account-discord-user" value={newDiscordUsername} onChange={(event) => setNewDiscordUsername(event.target.value)} placeholder="e.g. alex" /></div>
+			</div>
+			<div className="space-y-1.5"><Label htmlFor="account-discord-id">Discord User ID (optional, for clickable profile link)</Label><Input id="account-discord-id" value={newDiscordUserId} onChange={(event) => setNewDiscordUserId(event.target.value)} placeholder="e.g. 123456789012345678" /></div>
 			<AccountAliases domains={domains} domainId={domainId} username={username} useAllDomains={useAllDomains} onUseAllDomainsChange={setUseAllDomains} aliases={aliases} onAliasesChange={setAliases} />
 			{message && <p role="alert" className="text-sm text-red-600">{message}</p>}<Button type="submit" disabled={saving || !domainId}>{saving ? t("accounts.creating") : t("accounts.create")}</Button>
 		</fieldset></form></DialogContent></Dialog>

@@ -14,6 +14,8 @@ import { mobilePrimaryActionClass } from "@/components/page-header-utils";
 import { formatEmailAddress } from "@/lib/email/address";
 import { authFetch } from "@/lib/auth/client";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { getAvatarColorStyle } from "@/lib/avatar-colors";
+import { ProgressiveAvatarImage } from "@/components/progressive-avatar-image";
 import type { CompanyDirectoryEntry } from "@/lib/company/directory";
 import { ContactDeleteDialog } from "./contact-delete-dialog";
 import { ContactEditDialog } from "./contact-edit-dialog";
@@ -39,6 +41,15 @@ export function ContactsPage() {
 	const [editing, setEditing] = useState<ContactListItem | null>(null);
 	const [deleting, setDeleting] = useState<ContactListItem | null>(null);
 	const [editingDir, setEditingDir] = useState<CompanyDirectoryEntry | null>(null);
+	const [copiedEmail, setCopiedEmail] = useState<string | null>(null);
+
+	async function copyEmail(email: string) {
+		try {
+			await navigator.clipboard.writeText(email);
+			setCopiedEmail(email);
+			setTimeout(() => setCopiedEmail((prev) => (prev === email ? null : prev)), 1500);
+		} catch {}
+	}
 
 	useEffect(() => {
 		const timer = setTimeout(() => setQuery(input.trim()), SEARCH_DEBOUNCE_MS);
@@ -112,31 +123,46 @@ export function ContactsPage() {
 							const discordUrl = entry.discordUserId ? `https://discord.com/users/${entry.discordUserId}` : null;
 							return (
 								<div key={entry.id} className="flex flex-col gap-3 border-b border-neutral-100 px-5 py-3.5 last:border-b-0 sm:flex-row sm:items-center sm:justify-between hover:bg-neutral-50">
-									<div className="min-w-0 space-y-1">
-										<div className="flex flex-wrap items-center gap-2">
-											<span className="font-semibold text-neutral-900">{entry.name}</span>
-											<span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${entry.kind === "department" ? "bg-indigo-100 text-indigo-700" : "bg-blue-100 text-blue-700"}`}>
-												{entry.position}
-											</span>
-											{entry.discordUsername && (
-												discordUrl ? (
-													<a href={discordUrl} target="_blank" rel="noreferrer" className="inline-flex items-center rounded-full bg-[#5865F2]/10 px-2 py-0.5 text-[11px] font-medium text-[#5865F2] hover:bg-[#5865F2]/20">
-														Discord: @{entry.discordUsername}
-													</a>
-												) : (
-													<span className="inline-flex items-center rounded-full bg-[#5865F2]/10 px-2 py-0.5 text-[11px] font-medium text-[#5865F2]">
-														Discord: @{entry.discordUsername}
-													</span>
-												)
-											)}
-										</div>
-										<div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-neutral-500">
-											<span className="font-mono text-neutral-700">{entry.email}</span>
-											{entry.otherEmails.length > 0 && <span>+{entry.otherEmails.join(", ")}</span>}
-											<span>Created {createdLabel}</span>
+									<div className="min-w-0 flex items-center gap-3.5">
+										<span style={getAvatarColorStyle(entry.email)} className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full text-sm font-semibold">
+											{entry.name.charAt(0).toUpperCase()}
+											{entry.avatarUrl && <ProgressiveAvatarImage src={entry.avatarUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+										</span>
+										<div className="min-w-0 space-y-1">
+											<div className="flex flex-wrap items-center gap-2">
+												<span className="font-semibold text-neutral-900">{entry.name}</span>
+												<span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${entry.kind === "department" ? "bg-indigo-100 text-indigo-700" : "bg-blue-100 text-blue-700"}`}>
+													{entry.position}
+												</span>
+												{entry.discordUsername && (
+													discordUrl ? (
+														<a href={discordUrl} target="_blank" rel="noreferrer" className="inline-flex items-center rounded-full bg-[#5865F2]/10 px-2 py-0.5 text-[11px] font-medium text-[#5865F2] hover:bg-[#5865F2]/20">
+															Discord: @{entry.discordUsername}
+														</a>
+													) : (
+														<span className="inline-flex items-center rounded-full bg-[#5865F2]/10 px-2 py-0.5 text-[11px] font-medium text-[#5865F2]">
+															Discord: @{entry.discordUsername}
+														</span>
+													)
+												)}
+											</div>
+											<div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-neutral-500">
+												<span className="font-mono text-neutral-700">{entry.email}</span>
+												{entry.otherEmails.length > 0 && <span>+{entry.otherEmails.join(", ")}</span>}
+												<span>Created {createdLabel}</span>
+											</div>
 										</div>
 									</div>
-									<div className="flex shrink-0 items-center gap-2">
+									<div className="flex shrink-0 items-center gap-1.5">
+										<Button
+											type="button"
+											variant="ghost"
+											size="sm"
+											className="h-7 rounded-lg px-2 text-xs"
+											onClick={() => copyEmail(entry.email)}
+										>
+											{copiedEmail === entry.email ? "Copied" : "Copy"}
+										</Button>
 										<Button
 											type="button"
 											variant="outline"
