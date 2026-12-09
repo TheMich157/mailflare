@@ -1,0 +1,59 @@
+// Company Mail (Mailflare) administration inside Settings → Company Mail.
+// Lets admins connect their self-hosted Mailflare server, provision unlimited
+// company accounts and shared mailboxes, mint JMAP app passwords, and connect
+// those accounts directly into Flectar Mail with one click.
+
+export struct CompanyDomainRow {
+    id: string,
+    hostname: string,
+    status: string,
+    providers: string,
+}
+
+export struct CompanyAccountRow {
+    id: string,
+    email: string,
+    name: string,
+    role: string,
+    disabled: bool,
+    mailbox-count: int,
+}
+
+export struct CompanyMailboxRow {
+    id: string,
+    address: string,
+    display-name: string,
+    mailbox-type: string,
+    disabled: bool,
+}
+
+export global CompanyAdmin {
+    in-out property <string> server-url: "";
+    in-out property <string> admin-api-key: "";
+    in property <string> jmap-url: "";
+    in property <bool> connected: false;
+    in property <bool> busy: false;
+    in property <string> status: "";
+    in property <bool> status-is-error: false;
+
+    in property <[CompanyDomainRow]> domains;
+    in property <[string]> domain-labels;
+    in property <[CompanyAccountRow]> accounts;
+    in property <[CompanyMailboxRow]> mailboxes;
+
+    // Newly minted one-time JMAP credential bundle for instant Flectar login.
+    in property <string> minted-email: "";
+    in property <string> minted-jmap-url: "";
+    in property <string> minted-app-password: "";
+
+    callback connect-and-refresh(string, string);
+    // username, domain-index, display-name, password, role ("user" | "admin")
+    callback create-account(string, int, string, string, string);
+    // local-part, domain-index, display-name, mailbox-type ("shared" | "personal")
+    callback create-mailbox(string, int, string, string);
+    callback mint-app-password(string);
+    callback toggle-account-disabled(string, bool);
+    callback delete-account(string);
+    callback connect-minted-account();
+    callback clear-minted();
+}

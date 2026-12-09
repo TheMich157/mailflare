@@ -66,3 +66,6 @@ mailflare-landing
 skills-lock.json
 /dist/
 /tests/.tmp-*
+
+# Flectar Mail native desktop build artifacts
+/desktop/target/

@@ -1,0 +1,40 @@
+name: Build Flectar Mail Desktop Client
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - ".github/workflows/build-desktop.yml"
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop -> target
+
+      - name: Test Mailflare Company Admin module
+        run: cargo test -p flectar-mail-core --lib mailflare_admin
+
+      - name: Build Flectar Mail (Windows Release)
+        run: cargo build --release --bin flectar-mail
+
+      - name: Upload Windows executable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flectar-mail-windows-x64
+          path: desktop/target/release/flectar-mail.exe
+          if-no-files-found: error

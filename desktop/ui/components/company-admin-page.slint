@@ -1,0 +1,389 @@
+import { HorizontalBox, VerticalBox } from "std-widgets.slint";
+import { CompanyAdmin } from "../company-admin.slint";
+import { Button } from "button.slint";
+import { LineEdit } from "controls.slint";
+import { FormField, SettingsSelectRow } from "settings-components.slint";
+import { AppTheme, LayoutMetrics } from "../design-system.slint";
+import { TypeScale } from "../typography.slint";
+
+component CompanyCard inherits Rectangle {
+    in property <string> title;
+    in property <color> surface;
+    in property <color> card-border-color;
+    in property <color> heading;
+    background: root.surface;
+    border-radius: LayoutMetrics.corner-radius;
+    border-width: 1px;
+    border-color: root.card-border-color;
+    vertical-stretch: 0;
+    height: content.preferred-height;
+
+    content := VerticalBox {
+        padding-top: 15px;
+        padding-right: 20px;
+        padding-bottom: 15px;
+        padding-left: 20px;
+        spacing: 8px;
+        if root.title != "" : Text {
+            text: root.title;
+            color: root.heading;
+            font-size: TypeScale.subtitle;
+            font-weight: 700;
+            wrap: word-wrap;
+        }
+        @children
+    }
+}
+
+export component CompanyAdminPage inherits VerticalLayout {
+    in property <bool> compact;
+    in property <color> surface;
+    in property <color> card-border-color;
+    in property <color> code-background;
+    in property <color> heading;
+    in property <color> body-text;
+    in property <color> secondary-text;
+    in property <color> faint-text;
+    in property <color> warning-text;
+
+    private property <string> new-username: "";
+    private property <string> new-display-name: "";
+    private property <string> new-password: "";
+    private property <int> new-domain-index: 0;
+    private property <int> new-role-index: 0;
+
+    private property <string> mbx-local-part: "";
+    private property <string> mbx-display-name: "";
+    private property <int> mbx-domain-index: 0;
+    private property <int> mbx-type-index: 0;
+
+    spacing: 12px;
+
+    Text {
+        text: @tr("Manage your self-hosted Mailflare company server directly from Flectar Mail. Create unlimited team accounts and shared mailboxes, mint JMAP app passwords, and connect them in one click.");
+        color: root.secondary-text;
+        font-size: TypeScale.secondary;
+        wrap: word-wrap;
+    }
+
+    // 1. Mailflare Server Connection
+    CompanyCard {
+        title: @tr("Mailflare Server Connection");
+        surface: root.surface;
+        card-border-color: root.card-border-color;
+        heading: root.heading;
+
+        FormField {
+            label: @tr("Mailflare Server URL");
+            label-color: root.secondary-text;
+            LineEdit {
+                text <=> CompanyAdmin.server-url;
+                placeholder-text: "https://mail.yourcompany.com";
+            }
+        }
+
+        FormField {
+            label: @tr("Admin API Key (scopes: accounts, mailboxes)");
+            label-color: root.secondary-text;
+            LineEdit {
+                text <=> CompanyAdmin.admin-api-key;
+                placeholder-text: "mf_admin_...";
+                input-type: password;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Button {
+                text: CompanyAdmin.busy ? @tr("Connecting…") : (CompanyAdmin.connected ? @tr("Refresh Company Data") : @tr("Connect Mailflare"));
+                primary: true;
+                enabled: !CompanyAdmin.busy && CompanyAdmin.server-url != "" && CompanyAdmin.admin-api-key != "";
+                clicked => {
+                    CompanyAdmin.connect-and-refresh(CompanyAdmin.server-url, CompanyAdmin.admin-api-key);
+                }
+            }
+        }
+
+        if CompanyAdmin.status != "" : Text {
+            text: CompanyAdmin.status;
+            color: CompanyAdmin.status-is-error ? root.warning-text : AppTheme.accent;
+            font-size: TypeScale.secondary;
+            wrap: word-wrap;
+        }
+
+        if CompanyAdmin.jmap-url != "" : Text {
+            text: @tr("JMAP Discovery: ") + CompanyAdmin.jmap-url;
+            color: root.faint-text;
+            font-size: TypeScale.caption;
+            wrap: word-wrap;
+        }
+    }
+
+    // 2. Newly Minted JMAP Credentials Banner (1-Click Connect)
+    if CompanyAdmin.minted-app-password != "" : CompanyCard {
+        title: @tr("Ready to Connect in Flectar Mail");
+        surface: root.code-background;
+        card-border-color: AppTheme.accent;
+        heading: root.heading;
+
+        Text {
+            text: @tr("Account: ") + CompanyAdmin.minted-email + "\n"
+                + @tr("JMAP URL: ") + CompanyAdmin.minted-jmap-url + "\n"
+                + @tr("App Password (shown once): ") + CompanyAdmin.minted-app-password;
+            color: root.body-text;
+            font-size: TypeScale.secondary;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Button {
+                text: @tr("Add Account to Flectar Mail");
+                primary: true;
+                clicked => { CompanyAdmin.connect-minted-account(); }
+            }
+            Button {
+                text: @tr("Dismiss");
+                clicked => { CompanyAdmin.clear-minted(); }
+            }
+        }
+    }
+
+    // 3. Provision New Company Account
+    if CompanyAdmin.connected && CompanyAdmin.domain-labels.length > 0 : CompanyCard {
+        title: @tr("Create Company Account");
+        surface: root.surface;
+        card-border-color: root.card-border-color;
+        heading: root.heading;
+
+        SettingsSelectRow {
+            compact: root.compact;
+            title: @tr("Company Domain");
+            description: @tr("Primary email domain for the new account.");
+            choices: CompanyAdmin.domain-labels;
+            selected-index <=> root.new-domain-index;
+            title-color: root.body-text;
+            description-color: root.faint-text;
+        }
+
+        FormField {
+            label: @tr("Username (before @domain)");
+            label-color: root.secondary-text;
+            LineEdit {
+                text <=> root.new-username;
+                placeholder-text: "alex";
+            }
+        }
+
+        FormField {
+            label: @tr("Display Name (optional)");
+            label-color: root.secondary-text;
+            LineEdit {
+                text <=> root.new-display-name;
+                placeholder-text: "Alex Rivera";
+            }
+        }
+
+        FormField {
+            label: @tr("Initial Password (min 8 characters)");
+            label-color: root.secondary-text;
+            LineEdit {
+                text <=> root.new-password;
+                placeholder-text: "••••••••";
+                input-type: password;
+            }
+        }
+
+        SettingsSelectRow {
+            compact: root.compact;
+            title: @tr("Account Role");
+            description: @tr("Standard team member or company administrator.");
+            choices: [@tr("User (Team Member)"), @tr("Admin")];
+            selected-index <=> root.new-role-index;
+            title-color: root.body-text;
+            description-color: root.faint-text;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Button {
+                text: CompanyAdmin.busy ? @tr("Creating…") : @tr("Create Account & Mint JMAP Key");
+                primary: true;
+                enabled: !CompanyAdmin.busy && root.new-username != "" && root.new-password != "";
+                clicked => {
+                    CompanyAdmin.create-account(
+                        root.new-username,
+                        root.new-domain-index,
+                        root.new-display-name,
+                        root.new-password,
+                        root.new-role-index == 1 ? "admin" : "user",
+                    );
+                    root.new-username = "";
+                    root.new-display-name = "";
+                    root.new-password = "";
+                }
+            }
+        }
+    }
+
+    // 4. Create Shared or Extra Company Mailbox
+    if CompanyAdmin.connected && CompanyAdmin.domain-labels.length > 0 : CompanyCard {
+        title: @tr("Create Shared or Additional Mailbox");
+        surface: root.surface;
+        card-border-color: root.card-border-color;
+        heading: root.heading;
+
+        SettingsSelectRow {
+            compact: root.compact;
+            title: @tr("Domain");
+            description: @tr("Domain for the new mailbox address.");
+            choices: CompanyAdmin.domain-labels;
+            selected-index <=> root.mbx-domain-index;
+            title-color: root.body-text;
+            description-color: root.faint-text;
+        }
+
+        FormField {
+            label: @tr("Mailbox Address (e.g. support, billing, sales)");
+            label-color: root.secondary-text;
+            LineEdit {
+                text <=> root.mbx-local-part;
+                placeholder-text: "support";
+            }
+        }
+
+        FormField {
+            label: @tr("Display Name");
+            label-color: root.secondary-text;
+            LineEdit {
+                text <=> root.mbx-display-name;
+                placeholder-text: "Support Desk";
+            }
+        }
+
+        SettingsSelectRow {
+            compact: root.compact;
+            title: @tr("Mailbox Type");
+            description: @tr("Shared team inbox or personal admin mailbox.");
+            choices: [@tr("Shared Team Inbox"), @tr("Personal Mailbox")];
+            selected-index <=> root.mbx-type-index;
+            title-color: root.body-text;
+            description-color: root.faint-text;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Button {
+                text: CompanyAdmin.busy ? @tr("Creating…") : @tr("Create Mailbox");
+                enabled: !CompanyAdmin.busy && root.mbx-local-part != "";
+                clicked => {
+                    CompanyAdmin.create-mailbox(
+                        root.mbx-local-part,
+                        root.mbx-domain-index,
+                        root.mbx-display-name,
+                        root.mbx-type-index == 0 ? "shared" : "personal",
+                    );
+                    root.mbx-local-part = "";
+                    root.mbx-display-name = "";
+                }
+            }
+        }
+    }
+
+    // 5. Existing Company Accounts Management
+    if CompanyAdmin.connected : CompanyCard {
+        title: @tr("Company Accounts (") + CompanyAdmin.accounts.length + ")";
+        surface: root.surface;
+        card-border-color: root.card-border-color;
+        heading: root.heading;
+
+        if CompanyAdmin.accounts.length == 0 : Text {
+            text: @tr("No company accounts found yet.");
+            color: root.faint-text;
+            font-size: TypeScale.secondary;
+        }
+
+        for acc in CompanyAdmin.accounts : Rectangle {
+            background: root.code-background;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: root.card-border-color;
+            height: acc-row.preferred-height;
+
+            acc-row := VerticalBox {
+                padding: 12px;
+                spacing: 6px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            text: acc.name != "" ? acc.name + " (" + acc.email + ")" : acc.email;
+                            color: root.body-text;
+                            font-size: TypeScale.body;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: (acc.role == "admin" ? @tr("Admin") : @tr("Member"))
+                                + " · " + (acc.disabled ? @tr("Disabled") : @tr("Active"))
+                                + " · " + acc.mailbox-count + " " + @tr("mailbox(es)");
+                            color: acc.disabled ? root.warning-text : root.faint-text;
+                            font-size: TypeScale.caption;
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Button {
+                        text: @tr("Mint JMAP Key");
+                        enabled: !CompanyAdmin.busy && !acc.disabled;
+                        clicked => { CompanyAdmin.mint-app-password(acc.id); }
+                    }
+                    Button {
+                        text: acc.disabled ? @tr("Enable") : @tr("Disable");
+                        enabled: !CompanyAdmin.busy;
+                        clicked => { CompanyAdmin.toggle-account-disabled(acc.id, !acc.disabled); }
+                    }
+                    if acc.role != "admin" : Button {
+                        text: @tr("Delete");
+                        enabled: !CompanyAdmin.busy;
+                        clicked => { CompanyAdmin.delete-account(acc.id); }
+                    }
+                }
+            }
+        }
+    }
+
+    // 6. Company Mailboxes Overview
+    if CompanyAdmin.connected && CompanyAdmin.mailboxes.length > 0 : CompanyCard {
+        title: @tr("Company Mailboxes (") + CompanyAdmin.mailboxes.length + ")";
+        surface: root.surface;
+        card-border-color: root.card-border-color;
+        heading: root.heading;
+
+        for mbx in CompanyAdmin.mailboxes : HorizontalLayout {
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: mbx.address + (mbx.display-name != "" ? " — " + mbx.display-name : "");
+                color: root.body-text;
+                font-size: TypeScale.secondary;
+                wrap: word-wrap;
+            }
+            Text {
+                text: mbx.mailbox-type == "shared" ? @tr("Shared") : @tr("Personal");
+                color: root.faint-text;
+                font-size: TypeScale.caption;
+            }
+        }
+    }
+}
