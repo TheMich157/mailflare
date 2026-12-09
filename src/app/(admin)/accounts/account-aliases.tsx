@@ -8,20 +8,22 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import type { AccountAliasesProps } from "./types";
 
-export function AccountAliases({ domains, domainId, username, useAllDomains, onUseAllDomainsChange, aliases, onAliasesChange }: AccountAliasesProps) {
+export function AccountAliases({ domains, domainId, username, useAllDomains, onUseAllDomainsChange, showUseAllDomains = true, aliases, onAliasesChange }: AccountAliasesProps) {
 	const { t } = useLanguage();
 	const availableDomains = domains.filter((domain) => domain.status === "active");
 	return (
 		<div className="space-y-4 border-t border-neutral-100 pt-4">
-			<label className="flex items-start gap-3 rounded-xl bg-neutral-50 p-4">
-				<Checkbox checked={useAllDomains} onChange={(event) => onUseAllDomainsChange(event.target.checked)} />
-				<span>
-					<span className="block text-sm font-medium">{t("aliases.useAll")}</span>
-					<span className="mt-1 block text-sm text-neutral-500">
-						{t("aliases.useAllHint")}
+			{showUseAllDomains && (
+				<label className="flex items-start gap-3 rounded-xl bg-neutral-50 p-4">
+					<Checkbox checked={useAllDomains} onChange={(event) => onUseAllDomainsChange(event.target.checked)} />
+					<span>
+						<span className="block text-sm font-medium">{t("aliases.useAll")}</span>
+						<span className="mt-1 block text-sm text-neutral-500">
+							{t("aliases.useAllHint")}
+						</span>
 					</span>
-				</span>
-			</label>
+				</label>
+			)}
 			<div className="space-y-3">
 				<div>
 					<p className="text-sm font-medium">{t("aliases.additional")} <span className="font-normal text-neutral-500">{t("aliases.optional")}</span></p>

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { getAvatarColorStyle } from "@/lib/avatar-colors";
 import { getAccountPurgeDate, getAccountStatus } from "@/lib/accounts/deletion-utils";
+import { getDepartmentSubdomainLabel, isApexEmail } from "@/lib/company/domain-policy";
 import { formatAccountDate, formatAccountDateTime } from "./utils";
 import type { AccountsTableProps } from "./accounts-table-types";
 
@@ -56,13 +57,20 @@ export function AccountsTable({ accounts, currentUserId, isPrimaryAdmin, loading
 				? t("accounts.status.pendingDeletion", { date: formatAccountDate(getAccountPurgeDate(new Date(account.deletedAt)).toISOString()) })
 				: t(`accounts.status.${status}`);
 			const dir = directoryById?.[`user:${account.id}`];
+			const deptSubdomain = getDepartmentSubdomainLabel(account.email);
+			const isOfficialHolder = account.role === "admin" && isApexEmail(account.email);
 			const identity = <>
 				<span className="min-w-0 flex items-center gap-4">
 					<span style={getAvatarColorStyle(account.email)} className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold">{account.name.charAt(0).toUpperCase()}{account.hasAvatar && <ProgressiveAvatarImage src={`/api/accounts/${account.id}/avatar`} alt="" className="absolute inset-0 h-full w-full object-cover" />}</span>
 					<span className="min-w-0">
 						<span className="flex flex-wrap items-center gap-1.5">
 							<span className="truncate font-semibold text-neutral-900">{account.name}</span>
-							<span className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${account.isPrimaryAdmin ? "bg-amber-100 text-amber-800" : "bg-neutral-100 text-neutral-600"}`}>{account.isPrimaryAdmin ? t("accounts.primaryAdmin") : t(account.role === "admin" ? "accounts.role.admin" : "accounts.role.user")}</span>
+							{isOfficialHolder ? (
+								<span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Official Holder</span>
+							) : (
+								<span className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${account.isPrimaryAdmin ? "bg-amber-100 text-amber-800" : "bg-neutral-100 text-neutral-600"}`}>{account.isPrimaryAdmin ? t("accounts.primaryAdmin") : t(account.role === "admin" ? "accounts.role.admin" : "accounts.role.user")}</span>
+							)}
+							{deptSubdomain && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-800">{deptSubdomain}.</span>}
 							{dir?.position && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-medium text-blue-700">{dir.position}</span>}
 							{dir?.discordUsername && <span className="rounded-full bg-[#5865F2]/10 px-2 py-0.5 text-[11px] font-medium text-[#5865F2]">@{dir.discordUsername}</span>}
 						</span>

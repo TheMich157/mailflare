@@ -18,6 +18,7 @@ import { AccountsTable } from "./accounts-table";
 import { DeleteAccountsDialog } from "./delete-accounts-dialog";
 import { DirectoryEditDialog } from "@/components/contacts/directory-edit-dialog";
 import type { CompanyDirectoryEntry } from "@/lib/company/directory";
+import { getDepartmentSubdomainLabel, isApexHostname } from "@/lib/company/domain-policy";
 import type { Account, AccountAliasDraft, AccountResponse, Domain } from "./types";
 
 type SharedMailboxRow = {
@@ -76,14 +77,18 @@ export default function AccountsPage() {
 	const [copiedField, setCopiedField] = useState<string | null>(null);
 	const [sharedMailboxes, setSharedMailboxes] = useState<SharedMailboxRow[]>([]);
 	const [deptOpen, setDeptOpen] = useState(false);
-	const [deptLocalPart, setDeptLocalPart] = useState("");
+	const [deptLocalPart, setDeptLocalPart] = useState("mail");
 	const [deptDisplayName, setDeptDisplayName] = useState("");
 	const [deptDomainId, setDeptDomainId] = useState("");
 	const [deptSaving, setDeptSaving] = useState(false);
 	const [directoryById, setDirectoryById] = useState<Record<string, CompanyDirectoryEntry>>({});
 	const [editingDirectory, setEditingDirectory] = useState<CompanyDirectoryEntry | null>(null);
 	const jmapUrl = typeof window !== "undefined" ? `${window.location.origin}/.well-known/jmap` : "/.well-known/jmap";
-	const apexDomain = [...domains].sort((a, b) => a.hostname.split(".").length - b.hostname.split(".").length)[0] ?? null;
+	const apexDomain =
+		domains.find((d) => isApexHostname(d.hostname)) ??
+		[...domains].sort((a, b) => a.hostname.split(".").length - b.hostname.split(".").length)[0] ??
+		null;
+	const aliasDomains = accountTier === "official_holder" ? domains : domains.filter((d) => !isApexHostname(d.hostname));
 
 	async function ensureDepartmentDomainId(department: string): Promise<string> {
 		const cleanDept = department.trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
@@ -215,7 +220,14 @@ export default function AccountsPage() {
 			const response = await authFetch("/api/accounts", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ username, domainId: targetDomainId, password, role: effectiveRole, useAllDomains: false, aliases: aliases.map(({ domainId, localPart }) => ({ domainId, localPart })) }),
+				body: JSON.stringify({
+					username,
+					domainId: targetDomainId,
+					password,
+					role: effectiveRole,
+					useAllDomains: isOfficial ? useAllDomains : false,
+					aliases: aliases.map(({ domainId, localPart }) => ({ domainId, localPart })),
+				}),
 			});
 			const data = (await response.json()) as AccountResponse & { account?: { id: string } };
 			if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : t("accounts.checkDetails"));
@@ -266,7 +278,7 @@ export default function AccountsPage() {
 		<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 			<div>
 				<h1 className="text-2xl md:text-3xl font-medium text-neutral-900">Staff Profiles & Department Inboxes</h1>
-				<p className="mt-1.5 text-sm text-neutral-500">Create individual staff login accounts (e.g. alex@) separately from shared department inboxes (e.g. hr@, support@, billing@).</p>
+				<p className="mt-1.5 text-sm text-neutral-500">Only Official Holders use <strong>@{apexDomain?.hostname || "clipsyncloud.com"}</strong>. Department staff &amp; shared inboxes use subdomains like <strong>mail@hr.{apexDomain?.hostname || "clipsyncloud.com"}</strong>.</p>
 			</div>
 			{canManage && (
 				<div className="flex flex-wrap items-center gap-2">
@@ -325,23 +337,25 @@ export default function AccountsPage() {
 
 		<div className="space-y-2">
 			<div className="flex items-center justify-between">
-				<h2 className="text-sm font-semibold uppercase tracking-wide text-neutral-500">Department & Shared Inboxes (hr@, support@, billing@)</h2>
+				<h2 className="text-sm font-semibold uppercase tracking-wide text-neutral-500">Department & Shared Inboxes (mail@hr., mail@support., mail@billing.)</h2>
 				<span className="text-xs text-neutral-500">{sharedMailboxes.length} inbox(es)</span>
 			</div>
 			<div className="overflow-hidden rounded-3xl bg-white">
 				{sharedMailboxes.length === 0 ? (
 					<div className="flex flex-col items-start justify-between gap-3 px-5 py-5 sm:flex-row sm:items-center">
-						<p className="text-sm text-neutral-500">No shared department inboxes yet. Create addresses like <strong>hr@</strong>, <strong>support@</strong>, or <strong>billing@</strong> that multiple staff members can access without sharing a login.</p>
+						<p className="text-sm text-neutral-500">No shared department inboxes yet. Create subdomain addresses like <strong>mail@hr.{apexDomain?.hostname || "clipsyncloud.com"}</strong> or <strong>mail@support.{apexDomain?.hostname || "clipsyncloud.com"}</strong> that multiple staff members can access without sharing a login.</p>
 						{canManage && <Button variant="outline" size="sm" onClick={() => setDeptOpen(true)}><Plus className="h-4 w-4" />Create Department Inbox</Button>}
 					</div>
 				) : (
 					sharedMailboxes.map((mbx) => {
 						const dir = directoryById[`mailbox:${mbx.id}`];
+						const subLabel = getDepartmentSubdomainLabel(mbx.hostname);
 						return (
 						<div key={mbx.id} className="flex items-center justify-between gap-4 border-b border-neutral-100 px-5 py-3.5 last:border-b-0 hover:bg-neutral-50">
 							<div className="min-w-0">
 								<div className="flex flex-wrap items-center gap-1.5">
 									<span className="truncate font-semibold text-neutral-900">{mbx.displayName || mbx.localPart}</span>
+									{subLabel && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-800">{subLabel}.</span>}
 									<span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-700">{dir?.position || "Department"}</span>
 									{dir?.discordUsername && <span className="rounded-full bg-[#5865F2]/10 px-2 py-0.5 text-[11px] font-medium text-[#5865F2]">@{dir.discordUsername}</span>}
 								</div>
@@ -465,16 +479,16 @@ export default function AccountsPage() {
 			<div className="grid grid-cols-2 gap-2">
 				<button
 					type="button"
-					onClick={() => { setAccountTier("department_staff"); setRole("user"); }}
+					onClick={() => { setAccountTier("department_staff"); setRole("user"); setUseAllDomains(false); setAliases([]); }}
 					className={`rounded-xl border p-3 text-left transition-colors ${accountTier === "department_staff" ? "border-blue-500 bg-blue-50/70" : "border-neutral-200 bg-white hover:bg-neutral-50"}`}
 				>
 					<p className="text-xs font-semibold text-neutral-900">Department Staff</p>
-					<p className="mt-0.5 text-[11px] text-neutral-500">name@{staffSubdomain || "hr"}.{apexDomain?.hostname || "clipsyncloud.com"}</p>
+					<p className="mt-0.5 text-[11px] text-neutral-500">mail@{staffSubdomain || "hr"}.{apexDomain?.hostname || "clipsyncloud.com"}</p>
 				</button>
 				{canChooseRole && (
 					<button
 						type="button"
-						onClick={() => { setAccountTier("official_holder"); setRole("admin"); }}
+						onClick={() => { setAccountTier("official_holder"); setRole("admin"); setAliases([]); }}
 						className={`rounded-xl border p-3 text-left transition-colors ${accountTier === "official_holder" ? "border-amber-500 bg-amber-50/70" : "border-neutral-200 bg-white hover:bg-neutral-50"}`}
 					>
 						<p className="text-xs font-semibold text-neutral-900">Official Holder (Apex)</p>
@@ -486,7 +500,7 @@ export default function AccountsPage() {
 				<div className="space-y-1.5">
 					<Label>Department Subdomain</Label>
 					<div className="flex flex-wrap gap-1.5">
-						{["hr", "support", "dev", "billing", "sales", "staff"].map((dept) => (
+						{["hr", "support", "dev", "billing", "sales", "security", "info", "staff"].map((dept) => (
 							<button
 								key={dept}
 								type="button"
@@ -520,7 +534,7 @@ export default function AccountsPage() {
 				<div className="space-y-1.5"><Label htmlFor="account-discord-user">Discord Username (optional)</Label><Input id="account-discord-user" value={newDiscordUsername} onChange={(event) => setNewDiscordUsername(event.target.value)} placeholder="e.g. alex" /></div>
 			</div>
 			<div className="space-y-1.5"><Label htmlFor="account-discord-id">Discord User ID (optional, for clickable profile link)</Label><Input id="account-discord-id" value={newDiscordUserId} onChange={(event) => setNewDiscordUserId(event.target.value)} placeholder="e.g. 123456789012345678" /></div>
-			<AccountAliases domains={domains} domainId={domainId} username={username} useAllDomains={useAllDomains} onUseAllDomainsChange={setUseAllDomains} aliases={aliases} onAliasesChange={setAliases} />
+			<AccountAliases domains={aliasDomains} domainId={domainId} username={username} useAllDomains={accountTier === "official_holder" ? useAllDomains : false} onUseAllDomainsChange={setUseAllDomains} showUseAllDomains={accountTier === "official_holder"} aliases={aliases} onAliasesChange={setAliases} />
 			{message && <p role="alert" className="text-sm text-red-600">{message}</p>}<Button type="submit" disabled={saving || !apexDomain || (accountTier === "department_staff" && !staffSubdomain.trim())}>{saving ? "Provisioning…" : (accountTier === "official_holder" ? "Create Official Holder" : "Create Staff Profile")}</Button>
 		</fieldset></form></DialogContent></Dialog>
 	</div>;

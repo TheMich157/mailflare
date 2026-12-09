@@ -35,6 +35,7 @@ import {
   updateMailboxSettings,
 } from "./utils";
 import { getMailboxesBase } from "../utils";
+import { isApexHostname } from "@/lib/company/domain-policy";
 import MailboxAvatarForm from "./MailboxAvatarForm";
 
 export default function MailboxSettingsPage() {
@@ -68,7 +69,14 @@ export default function MailboxSettingsPage() {
   }
 
   const updateName = useMutation({
-    mutationFn: () => updateMailboxSettings(mailboxId, { displayName, useAllDomains }),
+    mutationFn: () =>
+      updateMailboxSettings(mailboxId, {
+        displayName,
+        useAllDomains:
+          mailbox.data && mailbox.data.type !== "shared" && isApexHostname(mailbox.data.hostname)
+            ? useAllDomains
+            : false,
+      }),
     onSuccess: (updatedMailbox) => {
       qc.setQueryData(["mailbox", mailboxId], updatedMailbox);
       qc.invalidateQueries({ queryKey: ["mailboxes"] });
@@ -208,19 +216,21 @@ export default function MailboxSettingsPage() {
               disabled={mailbox.isLoading || updateName.isPending}
             />
           </div>
-          <label className="flex items-start gap-3 rounded-xl bg-neutral-50 p-4">
-            <Checkbox
-              checked={useAllDomains}
-              onChange={(event) => setUseAllDomains(event.target.checked)}
-              disabled={mailbox.isLoading || updateName.isPending}
-            />
-            <span>
-              <span className="block text-sm font-medium text-neutral-900">{t("aliases.useAll")}</span>
-              <span className="mt-1 block text-sm text-neutral-500">
-                {t("mailbox.useAllHint")}
+          {mailbox.data && mailbox.data.type !== "shared" && isApexHostname(mailbox.data.hostname) && (
+            <label className="flex items-start gap-3 rounded-xl bg-neutral-50 p-4">
+              <Checkbox
+                checked={useAllDomains}
+                onChange={(event) => setUseAllDomains(event.target.checked)}
+                disabled={mailbox.isLoading || updateName.isPending}
+              />
+              <span>
+                <span className="block text-sm font-medium text-neutral-900">{t("aliases.useAll")}</span>
+                <span className="mt-1 block text-sm text-neutral-500">
+                  {t("mailbox.useAllHint")}
+                </span>
               </span>
-            </span>
-          </label>
+            </label>
+          )}
           {updateName.isError && (
             <p className="text-sm text-red-600">
               {updateName.error instanceof Error

@@ -12,6 +12,7 @@ import { newId } from "@/lib/ids";
 import { isReportAddressReserved } from "@/lib/deliverability/report-address";
 import { getAccountSeatError } from "@/lib/licenses/seats";
 import { ensureMailboxDomainRouting } from "@/lib/mailboxes/domain-addresses";
+import { canUseAllDomainsPolicy, getApexPolicyError } from "@/lib/company/domain-policy";
 import type { CreateUserAccountInput } from "./types";
 import { accountListItemFromUser, domainOwnerIdsForAdmin, getDomainForAdmin } from "./utils";
 
@@ -30,16 +31,13 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 	const domainOwnerIds = domainOwnerIdsForAdmin(actor);
 	const primaryDomain = await getDomainForAdmin(db, actor, input.domainId);
 	if (!primaryDomain) return NextResponse.json({ error: "Domain not found" }, { status: 404 });
-	// Only Official Holders (role === "admin") may hold apex domain addresses (name@clipsyncloud.com).
-	// Regular staff profiles must use a department subdomain (e.g. mail@hr.clipsyncloud.com).
-	const isApexDomain = primaryDomain.hostname.split(".").length <= 2;
-	if (isApexDomain && input.role !== "admin") {
-		return NextResponse.json(
-			{
-				error: `Only Official Holders (Admins) can use @${primaryDomain.hostname}. Use a department subdomain such as @hr.${primaryDomain.hostname} or @support.${primaryDomain.hostname}.`,
-			},
-			{ status: 403 },
-		);
+	const apexPolicyError = getApexPolicyError({
+		hostname: primaryDomain.hostname,
+		isOfficialHolder: input.role === "admin",
+		mailboxType: "personal",
+	});
+	if (apexPolicyError) {
+		return NextResponse.json({ error: apexPolicyError }, { status: 403 });
 	}
 	const username = input.username.toLowerCase().trim();
 	const email = `${username}@${primaryDomain.hostname}`;
@@ -51,6 +49,16 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 		const domain = byId.get(address.domainId);
 		if (!domain || (index > 0 && domain.status !== "active")) {
 			return NextResponse.json({ error: "Choose an active alias domain owned by this admin account" }, { status: 400 });
+		}
+		if (index > 0) {
+			const aliasApexError = getApexPolicyError({
+				hostname: domain.hostname,
+				isOfficialHolder: input.role === "admin",
+				mailboxType: "personal",
+			});
+			if (aliasApexError) {
+				return NextResponse.json({ error: aliasApexError }, { status: 403 });
+			}
 		}
 		const localPart = normalizeRecipientLocalPart(address.localPart);
 		if (!localPart) return NextResponse.json({ error: "Enter a valid address username" }, { status: 400 });
@@ -77,7 +85,14 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 
 	const userId = newId("usr");
 	const mailboxId = newId("mbx");
-	const mailbox = { id: mailboxId, userId, domainId: primaryDomain.id, localPart: username, displayName: username, useAllDomains: input.useAllDomains };
+	const effectiveUseAllDomains = canUseAllDomainsPolicy({
+		isOfficialHolder: input.role === "admin",
+		mailboxType: "personal",
+		primaryHostname: primaryDomain.hostname,
+	})
+		? input.useAllDomains
+		: false;
+	const mailbox = { id: mailboxId, userId, domainId: primaryDomain.id, localPart: username, displayName: username, useAllDomains: effectiveUseAllDomains };
 	const changes: CfEmailRoutingRuleChange[] = [];
 	let inserted = false;
 	try {

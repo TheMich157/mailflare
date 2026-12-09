@@ -16,6 +16,7 @@ export type AccountAliasesProps = {
 	username: string;
 	useAllDomains: boolean;
 	onUseAllDomainsChange: (value: boolean) => void;
+	showUseAllDomains?: boolean;
 	aliases: AccountAliasDraft[];
 	onAliasesChange: (aliases: AccountAliasDraft[]) => void;
 };

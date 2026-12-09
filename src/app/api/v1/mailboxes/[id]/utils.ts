@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { and, eq, or } from "drizzle-orm";
 import { getEnv } from "@/lib/cloudflare";
 import { getDb } from "@/db";
-import { mailboxEmailBranding, mailboxes, users } from "@/db/schema";
+import { domains, mailboxEmailBranding, mailboxes, users } from "@/db/schema";
+import { canUseAllDomainsPolicy } from "@/lib/company/domain-policy";
 import { authenticateAdminApiKey } from "@/lib/api/admin-auth";
 import { updateMailboxSchema } from "@/lib/validators";
 import { getMailboxUpdateValues } from "@/app/api/mailboxes/[id]/utils";
@@ -20,7 +21,8 @@ async function managedMailbox(request: Request, id: string) {
 		localPart: mailboxes.localPart, displayName: mailboxes.displayName,
 		type: mailboxes.type, disabled: mailboxes.disabled, signature: mailboxes.signature,
 		useAllDomains: mailboxes.useAllDomains, createdAt: mailboxes.createdAt,
-	}).from(mailboxes).innerJoin(users, eq(mailboxes.userId, users.id))
+		ownerRole: users.role, hostname: domains.hostname,
+	}).from(mailboxes).innerJoin(users, eq(mailboxes.userId, users.id)).innerJoin(domains, eq(mailboxes.domainId, domains.id))
 		.where(and(eq(mailboxes.id, id), or(eq(users.id, auth.userId), eq(users.createdByUserId, auth.userId)))).limit(1);
 	if (!mailbox) return { env, mailbox: null, error: NextResponse.json({ error: "Mailbox not found" }, { status: 404 }) };
 	return { env, mailbox, error: null };
@@ -62,6 +64,16 @@ export async function PATCH(request: Request, { params }: AdminMailboxRouteParam
 	if (brandingError) return NextResponse.json({ error: brandingError }, { status: 400 });
 	const db = getDb(access.env);
 	if (parsed.data.useAllDomains === true) {
+		if (!canUseAllDomainsPolicy({
+			isOfficialHolder: access.mailbox!.ownerRole === "admin",
+			mailboxType: access.mailbox!.type as "personal" | "shared",
+			primaryHostname: access.mailbox!.hostname,
+		})) {
+			return NextResponse.json(
+				{ error: "Only Official Holders (Admins) on the apex domain can enable 'Use all domains'." },
+				{ status: 403 },
+			);
+		}
 		try {
 			await ensureMailboxDomainRouting(access.env, db, { id: access.mailbox!.id, domainId: access.mailbox!.domainId, localPart: access.mailbox!.localPart, useAllDomains: true });
 		} catch (error) {

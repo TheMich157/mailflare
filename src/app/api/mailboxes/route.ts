@@ -11,6 +11,7 @@ import { tracksAccountIdentity } from "@/lib/profile/identity-utils";
 import { mailboxSchema } from "@/lib/validators";
 import { ensureMailboxDomainRouting, getMailboxDomainAddresses } from "@/lib/mailboxes/domain-addresses";
 import { normalizeRecipientLocalPart } from "@/lib/email/recipient-address";
+import { canUseAllDomainsPolicy, getApexPolicyError } from "@/lib/company/domain-policy";
 import { ensurePersonalMailbox } from "./utils";
 
 export async function GET(request: Request) {
@@ -48,16 +49,18 @@ export async function POST(request: Request) {
 		}
 	}
 	const ownerUserId = mailboxType === "shared" ? user.id : parsed.data.ownerUserId ?? user.id;
+	let ownerRole = user.role;
 	if (ownerUserId !== user.id) {
 		if (user.role !== "admin") {
 			return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 		}
 		const [owner] = await db
-			.select({ id: users.id })
+			.select({ id: users.id, role: users.role })
 			.from(users)
 			.where(and(eq(users.id, ownerUserId), eq(users.createdByUserId, user.id)))
 			.limit(1);
 		if (!owner) return NextResponse.json({ error: "Account not found" }, { status: 404 });
+		ownerRole = owner.role;
 	}
 	const [domain] = await db
 		.select()
@@ -70,6 +73,14 @@ export async function POST(request: Request) {
 	);
 	if (!canUseDomain) {
 		return NextResponse.json({ error: "Domain not found" }, { status: 404 });
+	}
+	const apexPolicyError = getApexPolicyError({
+		hostname: domain.hostname,
+		isOfficialHolder: ownerRole === "admin",
+		mailboxType,
+	});
+	if (apexPolicyError) {
+		return NextResponse.json({ error: apexPolicyError }, { status: 403 });
 	}
 
 	const localPart = parsed.data.localPart.toLowerCase();
@@ -89,6 +100,11 @@ export async function POST(request: Request) {
 	}
 
 	const id = newId("mbx");
+	const useAllDomains = canUseAllDomainsPolicy({
+		isOfficialHolder: ownerRole === "admin",
+		mailboxType,
+		primaryHostname: domain.hostname,
+	});
 	await db.insert(mailboxes).values({
 		id,
 		userId: ownerUserId,
@@ -96,9 +112,10 @@ export async function POST(request: Request) {
 		localPart,
 		displayName: parsed.data.displayName,
 		type: mailboxType,
+		useAllDomains,
 	});
 	try {
-		await ensureMailboxDomainRouting(env, db, { id, domainId: domain.id, localPart, useAllDomains: true });
+		await ensureMailboxDomainRouting(env, db, { id, domainId: domain.id, localPart, useAllDomains });
 	} catch (err) {
 		await db.delete(mailboxes).where(eq(mailboxes.id, id));
 		const message = err instanceof Error ? err.message : "Failed to create Cloudflare routing rule";

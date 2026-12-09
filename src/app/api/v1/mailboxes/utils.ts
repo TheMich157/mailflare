@@ -9,6 +9,7 @@ import { newId } from "@/lib/ids";
 import { mailboxSchema } from "@/lib/validators";
 import { ensureMailboxDomainRouting } from "@/lib/mailboxes/domain-addresses";
 import { normalizeRecipientLocalPart } from "@/lib/email/recipient-address";
+import { canUseAllDomainsPolicy, getApexPolicyError } from "@/lib/company/domain-policy";
 
 export async function GET(request: Request) {
 	const env = getEnv();
@@ -34,12 +35,20 @@ export async function POST(request: Request) {
 	const mailboxType = parsed.data.type ?? "personal";
 	if (mailboxType === "shared" && !(await canShareAdminMailboxes(env))) return NextResponse.json({ error: "A Team license is required to create shared inboxes" }, { status: 403 });
 	const ownerUserId = mailboxType === "shared" ? auth.userId : parsed.data.ownerUserId ?? auth.userId;
+	let ownerRole = auth.user.role;
 	if (ownerUserId !== auth.userId) {
-		const [owner] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, ownerUserId), eq(users.createdByUserId, auth.userId))).limit(1);
+		const [owner] = await db.select({ id: users.id, role: users.role }).from(users).where(and(eq(users.id, ownerUserId), eq(users.createdByUserId, auth.userId))).limit(1);
 		if (!owner) return NextResponse.json({ error: "Account not found" }, { status: 404 });
+		ownerRole = owner.role;
 	}
 	const [domain] = await db.select().from(domains).where(and(eq(domains.id, parsed.data.domainId), eq(domains.userId, auth.userId))).limit(1);
 	if (!domain) return NextResponse.json({ error: "Domain not found" }, { status: 404 });
+	const apexPolicyError = getApexPolicyError({
+		hostname: domain.hostname,
+		isOfficialHolder: ownerRole === "admin",
+		mailboxType,
+	});
+	if (apexPolicyError) return NextResponse.json({ error: apexPolicyError }, { status: 403 });
 	const localPart = parsed.data.localPart.toLowerCase();
 	if (await isReportAddressReserved(env, domain.id, localPart)) return NextResponse.json({ error: "This address is reserved for DMARC reports" }, { status: 409 });
 	// Inbound routing resolves normalized local parts, so conflicts must too.
@@ -51,9 +60,14 @@ export async function POST(request: Request) {
 	if (domainMailboxes.some((row) => normalizeRecipientLocalPart(row.localPart) === normalized)) return NextResponse.json({ error: "Mailbox already exists" }, { status: 409 });
 	if (domainAliases.some((row) => normalizeRecipientLocalPart(row.localPart) === normalized)) return NextResponse.json({ error: "An alias already uses this address" }, { status: 409 });
 	const id = newId("mbx");
-	await db.insert(mailboxes).values({ id, userId: ownerUserId, domainId: domain.id, localPart, displayName: parsed.data.displayName, type: mailboxType });
+	const useAllDomains = canUseAllDomainsPolicy({
+		isOfficialHolder: ownerRole === "admin",
+		mailboxType,
+		primaryHostname: domain.hostname,
+	});
+	await db.insert(mailboxes).values({ id, userId: ownerUserId, domainId: domain.id, localPart, displayName: parsed.data.displayName, type: mailboxType, useAllDomains });
 	try {
-		await ensureMailboxDomainRouting(env, db, { id, domainId: domain.id, localPart, useAllDomains: true });
+		await ensureMailboxDomainRouting(env, db, { id, domainId: domain.id, localPart, useAllDomains });
 	} catch (error) {
 		await db.delete(mailboxes).where(eq(mailboxes.id, id));
 		return NextResponse.json({ error: error instanceof Error ? error.message : "Failed to create Cloudflare routing rule" }, { status: 502 });

@@ -12,6 +12,7 @@ import { updateMailboxSchema } from "@/lib/validators";
 import type { MailboxRouteParams } from "./types";
 import { getMailboxUpdateValues, selectMailboxById } from "./utils";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
+import { canUseAllDomainsPolicy } from "@/lib/company/domain-policy";
 
 export async function GET(request: Request, { params }: MailboxRouteParams) {
 	const { id } = await params;
@@ -27,7 +28,7 @@ export async function GET(request: Request, { params }: MailboxRouteParams) {
 	if (!mailbox) {
 		return NextResponse.json({ error: "Mailbox not found" }, { status: 404 });
 	}
-	const { avatarKey, ownerName, ownerEmail, ownerAvatarKey, ...mailboxDetails } = mailbox;
+	const { avatarKey, ownerName, ownerEmail, ownerRole: _ownerRole, ownerAvatarKey, ...mailboxDetails } = mailbox;
 	const identity = tracksAccountIdentity(mailbox, ownerEmail);
 
 	return NextResponse.json({
@@ -77,6 +78,16 @@ export async function PATCH(request: Request, { params }: MailboxRouteParams) {
 		delete updateValues.displayName;
 	}
 	if (parsed.data.useAllDomains === true) {
+		if (!canUseAllDomainsPolicy({
+			isOfficialHolder: existing.ownerRole === "admin",
+			mailboxType: existing.type as "personal" | "shared",
+			primaryHostname: existing.hostname,
+		})) {
+			return NextResponse.json(
+				{ error: "Only Official Holders (Admins) on the apex domain can enable 'Use all domains'." },
+				{ status: 403 },
+			);
+		}
 		try {
 			await ensureMailboxDomainRouting(env, db, {
 				id: existing.id,
@@ -100,7 +111,7 @@ export async function PATCH(request: Request, { params }: MailboxRouteParams) {
 	}
 
 	const [mailbox] = await selectMailboxById(db, id);
-	const { avatarKey, ownerName, ownerEmail, ownerAvatarKey, ...mailboxDetails } = mailbox!;
+	const { avatarKey, ownerName, ownerEmail, ownerRole: _updatedOwnerRole, ownerAvatarKey, ...mailboxDetails } = mailbox!;
 	const identity = tracksAccountIdentity(mailbox!, ownerEmail);
 
 	return NextResponse.json({

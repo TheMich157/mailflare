@@ -21,6 +21,7 @@ export function selectMailboxById(db: Db, mailboxId: string) {
 			avatarKey: mailboxes.avatarKey,
 			ownerName: users.name,
 			ownerEmail: users.email,
+			ownerRole: users.role,
 			ownerAvatarKey: users.avatarKey,
 			type: mailboxes.type,
 			disabled: mailboxes.disabled,
