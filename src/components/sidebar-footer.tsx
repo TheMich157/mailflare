@@ -5,6 +5,7 @@ import { useSidebar } from "./sidebar-state";
 import { useShortcuts } from "./shortcuts";
 import { Keyboard } from "@/components/icons";
 import { useLanguage } from "./language-provider";
+import { InstallDesktopAppButton } from "./pwa-install-provider";
 
 export function SidebarFooter() {
 	const { t } = useLanguage();
@@ -29,6 +30,7 @@ export function SidebarFooter() {
           </kbd>
         </button>
       )}
+      <InstallDesktopAppButton variant="sidebar" />
       <PoweredBy />
     </div>
   );

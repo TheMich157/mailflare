@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { KeyRound } from "@/components/icons";
 import { useLanguage } from "@/components/language-provider";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { InstallDesktopAppButton } from "@/components/pwa-install-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,6 +25,7 @@ export function PasskeySetupClient({ token }: { token: string }) {
 	const [checking, setChecking] = useState(Boolean(token));
 	const [email, setEmail] = useState<string | null>(null);
 	const [kind, setKind] = useState<PasskeySetupContext["kind"]>(undefined);
+	const [completedRedirect, setCompletedRedirect] = useState<string | null>(null);
 
 	useEffect(() => {
 		if (!token) return;
@@ -68,8 +70,7 @@ export function PasskeySetupClient({ token }: { token: string }) {
 				setError(authErrorText(result.data.code, t, "authError.passkeyInvalid"));
 				return;
 			}
-			router.replace(result.data.redirect ?? "/inbox");
-			router.refresh();
+			setCompletedRedirect(result.data.redirect ?? "/inbox");
 		} catch (err) {
 			if (isPasskeyCancellation(err)) setError(t("authError.passkeyCancelled"));
 			else if (isPasskeyUnsupported(err)) setError(t("passkey.browserUnsupported"));
@@ -77,6 +78,31 @@ export function PasskeySetupClient({ token }: { token: string }) {
 		} finally {
 			setLoading(false);
 		}
+	}
+
+	if (completedRedirect) {
+		return (
+			<AuthShell
+				icon={KeyRound}
+				title="Passkey saved"
+				description="Your passkey is ready for instant sign-in. You can also install Mail to your desktop as a standalone app."
+			>
+				<div className="space-y-3">
+					<InstallDesktopAppButton variant="primary" />
+					<Button
+						type="button"
+						variant="outline"
+						className="w-full rounded-full"
+						onClick={() => {
+							router.replace(completedRedirect);
+							router.refresh();
+						}}
+					>
+						Continue to Inbox
+					</Button>
+				</div>
+			</AuthShell>
+		);
 	}
 
 	if (!token) {

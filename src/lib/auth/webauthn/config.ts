@@ -17,9 +17,21 @@ function isLocalhost(hostname: string): boolean {
  * Workers and on a direct Node deployment, but not behind a proxy. Refuse a
  * non-local HTTP origin because browsers reject WebAuthn there anyway.
  */
-export async function getWebAuthnConfig(env: CloudflareEnv, request: Request): Promise<WebAuthnConfig> {
+function resolvePublicUrl(env: CloudflareEnv, request: Request): URL {
 	const configured = env.APP_URL?.trim();
-	const url = new URL(configured || request.url);
+	if (configured) return new URL(configured);
+	const raw = new URL(request.url);
+	const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+	const forwardedHost = (request.headers.get("x-forwarded-host") || request.headers.get("host"))?.split(",")[0]?.trim();
+	if (forwardedHost) {
+		const proto = forwardedProto === "https" || forwardedProto === "http" ? `${forwardedProto}:` : raw.protocol;
+		return new URL(`${proto}//${forwardedHost}`);
+	}
+	return raw;
+}
+
+export async function getWebAuthnConfig(env: CloudflareEnv, request: Request): Promise<WebAuthnConfig> {
+	const url = resolvePublicUrl(env, request);
 	if (url.protocol !== "https:" && !isLocalhost(url.hostname)) {
 		throw new WebAuthnOriginError();
 	}
@@ -29,6 +41,5 @@ export async function getWebAuthnConfig(env: CloudflareEnv, request: Request): P
 
 /** Where mailed links and admin recovery links should point. */
 export function getPublicOrigin(env: CloudflareEnv, request: Request): string {
-	const configured = env.APP_URL?.trim();
-	return configured ? new URL(configured).origin : new URL(request.url).origin;
+	return resolvePublicUrl(env, request).origin;
 }

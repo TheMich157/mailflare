@@ -55,7 +55,7 @@ export async function createRegistrationOptions(
 		excludeCredentials: existing.map((passkey) => ({ id: passkey.credentialId, transports: transportsOf(passkey) })),
 		authenticatorSelection: {
 			residentKey: "required",
-			userVerification: "required",
+			userVerification: "preferred",
 		},
 	});
 	return { options, config };
@@ -72,7 +72,7 @@ export async function createAuthenticationOptions(
 	const generated = await generateAuthenticationOptions({
 		rpID: config.rpID,
 		allowCredentials: options.discoverable ? undefined : passkeys?.map((passkey) => ({ id: passkey.credentialId, transports: transportsOf(passkey) })) ?? [],
-		userVerification: "required",
+		userVerification: "preferred",
 	});
 	return { options: generated, config };
 }
@@ -90,7 +90,7 @@ export async function verifyPasskeyRegistrationResponse(
 		expectedChallenge,
 		expectedOrigin: config.origin,
 		expectedRPID: config.rpID,
-		requireUserVerification: true,
+		requireUserVerification: false,
 	});
 	if (!verification.verified || !verification.registrationInfo) throw new Error("Passkey registration could not be verified");
 	const info = verification.registrationInfo;
