@@ -7,8 +7,18 @@ import { collapseQuotedEmailHtml } from "@/app/(dashboard)/inbox/[messageId]/quo
 
 const BASE_STYLE = `
 :host { display:block; min-width:0; isolation:isolate; contain:paint; }
-:host(.mf-dark) { filter:invert(1) hue-rotate(180deg); }
-:host(.mf-dark) img, :host(.mf-dark) video, :host(.mf-dark) picture { filter:invert(1) hue-rotate(180deg); }
+:host(.mf-dark:not(.mf-authored-dark)) { filter:invert(1) hue-rotate(180deg); }
+:host(.mf-dark:not(.mf-authored-dark)) img, :host(.mf-dark:not(.mf-authored-dark)) video, :host(.mf-dark:not(.mf-authored-dark)) picture { filter:invert(1) hue-rotate(180deg); }
+img:not([src]) { display:none !important; }
+td:has(> img:not([src])):not(:has(*:not(img))) { display:none !important; }
+table.mf-bg { max-width:680px !important; margin:4px 0 !important; border-radius:18px !important; overflow:hidden !important; border:1px solid rgba(15,23,42,0.12) !important; box-shadow:0 10px 30px -14px rgba(15,23,42,0.28) !important; }
+table.mf-card { border:1px solid rgba(255,255,255,0.08) !important; }
+.mf-text p { margin:0 0 12px; }
+.mf-text p:last-child { margin-bottom:0; }
+.mf-muted a { text-decoration:none !important; }
+.mf-muted a:hover { text-decoration:underline !important; }
+.mf-muted a[href*="github.com/TheMich157/mailflare"] { display:none !important; }
+.mf-muted br:has(+ a[href*="github.com/TheMich157/mailflare"]) { display:none !important; }
 .email-quote-toggle { margin-top:1.4em; }
 .email-quote-toggle > summary { cursor:pointer; list-style:none; width:26px; border-radius:20px; background:#ececec; text-align:center; }
 .email-quote-toggle > summary::-webkit-details-marker { display:none; }
@@ -52,9 +62,11 @@ export function EmailHtmlRenderer({ html, className, dense = false, preserveLead
 			allowRemote,
 			proxyRemote: document.documentElement.dataset.remoteImageProxy !== "disabled",
 		});
+		const isBrandedEmail = /class="[^"]*\bmf-bg\b/i.test(prepared.html);
+		host.current.classList.toggle("mf-authored-dark", isBrandedEmail);
 		setHasRemote(prepared.hasRemote);
 		const base = document.createElement("style");
-		base.textContent = `${BASE_STYLE}\n${prepared.rootTag} { display:block; font:14px/1.5 Arial,sans-serif; color:#202124; background:#fff; color-scheme:light; }\n${prepared.bodyTag} { display:block; }\n:host(.mf-dark) ${prepared.rootTag} { background:transparent; }\n:host(.mf-dense) ${prepared.rootTag} { background:transparent; }`;
+		base.textContent = `${BASE_STYLE}\n${prepared.rootTag} { display:block; font:14px/1.5 Arial,sans-serif; color:#202124; background:${isBrandedEmail ? "transparent" : "#fff"}; color-scheme:light; }\n${prepared.bodyTag} { display:block; ${isBrandedEmail ? "background:transparent !important;" : ""} }\n:host(.mf-dark) ${prepared.rootTag} { background:transparent; }\n:host(.mf-dense) ${prepared.rootTag} { background:transparent; }`;
 		const content = document.createElement("template");
 		content.innerHTML = collapseQuotedEmailHtml(prepared.html, preserveLeadingQuote, quoteToggleLabel) ?? "";
 		root.replaceChildren(base, content.content);
@@ -78,8 +90,9 @@ export function EmailHtmlRenderer({ html, className, dense = false, preserveLead
 		return () => root.removeEventListener("click", navigate);
 	}, [html, allowRemote, preserveLeadingQuote, quoteToggleLabel]);
 	return <div className={`min-w-0 max-w-full ${className ?? ""}`}>
-		{hasRemote && !allowRemote && <div className="mb-2 flex justify-end">
-			<button type="button" aria-pressed={allowRemote} className="rounded px-2 py-1 text-xs text-blue-600 hover:bg-blue-50"
+		{hasRemote && !allowRemote && <div className="mb-3 flex max-w-[680px] flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200/80 bg-neutral-50/90 px-3.5 py-2 text-xs text-neutral-600 dark:border-neutral-800 dark:bg-neutral-900/70 dark:text-neutral-400">
+			<span>External images are hidden for your privacy.</span>
+			<button type="button" aria-pressed={allowRemote} className="rounded-lg bg-white px-2.5 py-1 text-xs font-medium text-blue-600 shadow-xs ring-1 ring-neutral-200 transition-colors hover:bg-blue-50 hover:text-blue-700 dark:bg-neutral-800 dark:text-blue-400 dark:ring-neutral-700 dark:hover:bg-neutral-700"
 				onClick={() => {
 					if (!allowRemote) onAllowRemote?.();
 					setChoice({ source: html, allow: !allowRemote });

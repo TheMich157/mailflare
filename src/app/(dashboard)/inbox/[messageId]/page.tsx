@@ -56,6 +56,7 @@ import { extractCloudAttachments } from "./cloud-attachment-utils";
 import { EmailHtmlRenderer } from "@/components/messages/email-html-renderer";
 import { getEmailAddress } from "@/lib/email/address";
 import { useRemoteContent } from "@/components/messages/use-remote-content";
+import { isTrustedCompanyMessage } from "@/components/messages/use-remote-content-utils";
 import clsx from "clsx";
 import { useAssistantOpen } from "@/components/agent/assistant-open-state";
 import { useMessageContentScroll } from "./use-message-content-scroll";
@@ -252,6 +253,14 @@ function MessageDetailContent({ messageId }: { messageId: string }) {
       : [`${messageMailbox.localPart}@${messageMailbox.hostname}`]
     : [];
   const ownAddress = message ? getOwnAddressForMessage(message, ownAddresses) : "";
+  const autoAllowRemote =
+    remote.autoAllow ||
+    isTrustedCompanyMessage({
+      sender: message ? getEmailAddress(message.fromAddr) : undefined,
+      ownAddresses,
+      outbound: message?.direction === "outbound",
+      spam: message?.status === "spam",
+    });
   const canUnsubscribe = message?.direction === "inbound" && message.status !== "spam" && !!message.hasUnsubscribe;
   const bodyDisplay = useMemo(
     () => getMessageBodyDisplay(body?.textBody, body?.htmlBody, message?.snippet, ownAddress),
@@ -490,13 +499,13 @@ function MessageDetailContent({ messageId }: { messageId: string }) {
                 <Skeleton className="h-4 w-5/6" />
               </div>
             ) : htmlBody ? (
-              <EmailHtmlRenderer key={message.id} className="mx-auto" html={htmlBody} autoAllowRemote={remote.autoAllow} onAllowRemote={remote.allowSender} />
+              <EmailHtmlRenderer key={message.id} className="mx-auto" html={htmlBody} autoAllowRemote={autoAllowRemote} onAllowRemote={remote.allowSender} />
             ) : (
               <pre className="whitespace-pre-wrap text-sm text mx-auto">
                 {cloudAttachmentResult.content}
               </pre>
             )}
-            {quotedHtml && <QuotedEmailToggle html={quotedHtml} autoAllowRemote={remote.autoAllow} onAllowRemote={remote.allowSender} />}
+            {quotedHtml && <QuotedEmailToggle html={quotedHtml} autoAllowRemote={autoAllowRemote} onAllowRemote={remote.allowSender} />}
             {bodyDisplay.quotedContent.map((quotedContent) => (
               <PreviousMessage
                 key={`${quotedContent.dateLine}-${quotedContent.content.slice(0, 24)}`}

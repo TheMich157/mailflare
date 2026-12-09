@@ -16,7 +16,7 @@ export function EmailBrandPreview({ brand, signature, sample }: { brand: EmailBr
 			title="Email preview"
 			sandbox=""
 			srcDoc={html}
-			className="h-[560px] w-full rounded-xl border border-neutral-200 bg-white"
+			className="h-[460px] w-full rounded-2xl border border-neutral-200 bg-[#060911] shadow-xs"
 		/>
 	);
 }

@@ -281,22 +281,25 @@ function adminHtml(value: string): string {
 	return linkifyEscaped(escapeHtml(trimmed)).replace(/\n/g, "<br>");
 }
 
-function textColors(background: string): { text: string; muted: string } {
+function textColors(background: string): { text: string; muted: string; border: string; isLight: boolean } {
 	const hex = background.replace("#", "");
-	if (!/^[0-9a-fA-F]{6}$/.test(hex)) return { text: "#F4F7FB", muted: "#9AA8BD" };
+	if (!/^[0-9a-fA-F]{6}$/.test(hex)) return { text: "#F4F7FB", muted: "#9AA8BD", border: "rgba(255,255,255,0.08)", isLight: false };
 	const lum = (0.2126 * parseInt(hex.slice(0, 2), 16) + 0.7152 * parseInt(hex.slice(2, 4), 16) + 0.0722 * parseInt(hex.slice(4, 6), 16)) / 255;
-	return lum > 0.62 ? { text: "#121826", muted: "#526074" } : { text: "#F4F7FB", muted: "#9AA8BD" };
+	return lum > 0.62
+		? { text: "#121826", muted: "#526074", border: "rgba(15,23,42,0.09)", isLight: true }
+		: { text: "#F4F7FB", muted: "#9AA8BD", border: "rgba(255,255,255,0.08)", isLight: false };
 }
 
 function renderHtml(input: { body: string; quoted: string | null; brand: EmailBrand; preheader: string; subject: string }): string {
 	const { brand } = input;
 	const card = textColors(brand.cardColor);
 	const page = textColors(brand.backgroundColor);
+	const logoAlt = brand.wordmark.trim() ? "" : "Logo";
 	const logo = /^https:\/\//i.test(brand.logoUrl)
-		? `<img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(brand.wordmark || "Logo")}" width="36" height="36" style="display:block;border:0;border-radius:8px;outline:none;text-decoration:none;">`
+		? `<img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(logoAlt)}" width="36" height="36" style="display:block;border:0;border-radius:10px;outline:none;text-decoration:none;object-fit:cover;">`
 		: "";
-	const links = brand.footerLinks.map((link) => `<a href="${escapeHtml(link.href)}" style="color:${page.muted};text-decoration:underline;">${escapeHtml(link.label)}</a>`).join(" &nbsp;·&nbsp; ");
-	const footerBits = [links || adminHtml(brand.footerText), adminHtml(brand.legalLine), adminHtml(brand.disclosureFooter), `<a href="${escapeHtml(SOURCE_CODE_URL)}" style="color:${page.muted};">Source code</a>`].filter(Boolean);
+	const links = brand.footerLinks.map((link) => `<a href="${escapeHtml(link.href)}" style="color:${page.muted};text-decoration:none;">${escapeHtml(link.label)}</a>`).join(' <span style="opacity:0.45;">&middot;</span> ');
+	const footerBits = [links || adminHtml(brand.footerText), adminHtml(brand.legalLine), adminHtml(brand.disclosureFooter)].filter(Boolean);
 	const quote = input.quoted
 		? `${BRAND_QUOTE_START}<div class="mailflare-quote" ${QUOTE_ATTRIBUTE}="1" style="margin-top:16px;border-left:3px solid ${brand.accentColor};padding:4px 0 4px 12px;color:${page.muted};font-size:13px;line-height:1.5;">${sanitizeEmailFragment(unwrapBranded(input.quoted))}</div>${BRAND_QUOTE_END}`
 		: "";
@@ -305,6 +308,8 @@ function renderHtml(input: { body: string; quoted: string | null; brand: EmailBr
 :root{color-scheme:dark light;}
 body{margin:0;padding:0;background:${brand.backgroundColor};}
 a{color:${brand.accentColor};}
+.mf-text p{margin:0 0 12px;}
+.mf-text p:last-child{margin-bottom:0;}
 @media (prefers-color-scheme: dark){
 .mf-bg{background:${brand.backgroundColor} !important;}
 .mf-card{background:${brand.cardColor} !important;}
@@ -317,24 +322,24 @@ a{color:${brand.accentColor};}
 }
 </style></head><body class="mf-bg" style="margin:0;padding:0;background:${brand.backgroundColor};">
 <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">${preheader}</div>
-<table role="presentation" width="100%" ${BRAND_MARKER} class="mf-bg" bgcolor="${brand.backgroundColor}" cellpadding="0" cellspacing="0" border="0" style="background:${brand.backgroundColor};width:100%;"><tr><td align="center">
+<table role="presentation" width="100%" ${BRAND_MARKER} class="mf-bg" bgcolor="${brand.backgroundColor}" cellpadding="0" cellspacing="0" border="0" style="background:${brand.backgroundColor};width:100%;"><tr><td align="center" style="padding:12px 0;">
 <!--[if mso]><table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
 <table role="presentation" class="mf-shell" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;font-family:${FONT};">
-<tr><td class="mf-px" style="padding:28px 24px 8px;">
+<tr><td class="mf-px" style="padding:20px 24px 12px;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
 ${logo ? `<td style="padding-right:12px;vertical-align:middle;">${logo}</td>` : ""}
-<td style="vertical-align:middle;"><div style="font-family:${FONT};font-size:18px;font-weight:700;letter-spacing:-0.02em;color:${page.text};">${escapeHtml(brand.wordmark)}</div>
-<div style="height:3px;width:56px;margin-top:8px;background-color:${brand.accentColor};background-image:linear-gradient(90deg,${brand.accentColor},${brand.secondaryColor});border-radius:2px;font-size:0;line-height:0;">&nbsp;</div></td>
+<td style="vertical-align:middle;"><div style="font-family:${FONT};font-size:19px;font-weight:700;letter-spacing:-0.02em;line-height:1.2;color:${page.text};">${escapeHtml(brand.wordmark)}</div>
+<div style="height:3px;width:48px;margin-top:6px;background-color:${brand.accentColor};background-image:linear-gradient(90deg,${brand.accentColor},${brand.secondaryColor});border-radius:999px;font-size:0;line-height:0;">&nbsp;</div></td>
 </tr></table>
 </td></tr>
-<tr><td class="mf-px" style="padding:8px 24px 0;">
-<table role="presentation" class="mf-card" width="100%" bgcolor="${brand.cardColor}" cellpadding="0" cellspacing="0" border="0" style="background:${brand.cardColor};border-radius:16px;"><tr>
-<td class="mf-text" data-mailflare-brand-body="1" style="padding:24px;color:${card.text};font-family:${FONT};font-size:15px;line-height:1.6;">
+<tr><td class="mf-px" style="padding:6px 24px 0;">
+<table role="presentation" class="mf-card" width="100%" bgcolor="${brand.cardColor}" cellpadding="0" cellspacing="0" border="0" style="background:${brand.cardColor};border:1px solid ${card.border};border-radius:16px;"><tr>
+<td class="mf-text" data-mailflare-brand-body="1" style="padding:24px 26px;color:${card.text};font-family:${FONT};font-size:15px;line-height:1.65;">
 ${BRAND_MAIN_START}${input.body}${BRAND_MAIN_END}
 </td></tr></table>
 </td></tr>
-${quote ? `<tr><td class="mf-px mf-muted" style="padding:8px 24px 0;font-family:${FONT};">${quote}</td></tr>` : ""}
-<tr><td class="mf-px mf-muted" style="padding:20px 24px 32px;font-family:${FONT};font-size:12px;line-height:1.6;color:${page.muted};">${footerBits.join("<br>")}</td></tr>
+${quote ? `<tr><td class="mf-px mf-muted" style="padding:10px 24px 0;font-family:${FONT};">${quote}</td></tr>` : ""}
+${footerBits.length ? `<tr><td class="mf-px mf-muted" style="padding:20px 24px 24px;font-family:${FONT};font-size:12px;line-height:1.6;color:${page.muted};"><div style="border-top:1px solid ${page.border};padding-top:14px;">${footerBits.join("<br>")}</div></td></tr>` : `<tr><td style="height:24px;font-size:0;line-height:0;">&nbsp;</td></tr>`}
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr></table>
@@ -342,7 +347,7 @@ ${quote ? `<tr><td class="mf-px mf-muted" style="padding:8px 24px 0;font-family:
 }
 
 function renderPlain(body: string, quoted: string | null, brand: EmailBrand): string {
-	const footer = [brand.wordmark, brand.footerText, brand.legalLine, brand.disclosureFooter, `Source: ${SOURCE_CODE_URL}`].map((line) => line.trim()).filter(Boolean);
+	const footer = [brand.wordmark, brand.footerText, brand.legalLine, brand.disclosureFooter].map((line) => line.trim()).filter(Boolean);
 	const parts = [body.trim()];
 	if (footer.length) parts.push("", "--", footer.join("\n"));
 	if (quoted?.trim()) parts.push("", quoteText(quoted));

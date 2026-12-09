@@ -8,6 +8,7 @@ import { QuotedEmailToggle } from "@/components/messages/quoted-email-toggle";
 import { runSingleMessageAction } from "@/components/message-actions/utils";
 import { EmailHtmlRenderer } from "./email-html-renderer";
 import { useRemoteContent } from "./use-remote-content";
+import { isTrustedCompanyMessage } from "./use-remote-content-utils";
 import { getMessageBodyDisplay, resolveInlineAttachmentUrls } from "@/app/(dashboard)/inbox/[messageId]/utils";
 
 import { useLanguage } from "@/components/language-provider";
@@ -156,9 +157,17 @@ export function ConversationMessageCard({
 	const sender = getConversationSender(message, currentAccountName);
 	const senderEmail = getConversationSenderEmail(message);
 	const remote = useRemoteContent(senderEmail, message.status === "spam");
+	const outbound = message.direction === "outbound";
+	const autoAllowRemote =
+		remote.autoAllow ||
+		isTrustedCompanyMessage({
+			sender: senderEmail,
+			ownAddresses,
+			outbound,
+			spam: message.status === "spam",
+		});
 	const recipients = getConversationRecipients(message, showFullRecipientAddresses ? "full" : "address");
 	// const href = `${getMessageBackHref(message.direction, message.status)}/${message.id}`;
-	const outbound = message.direction === "outbound";
 	const attachments = message.attachments.filter((attachment) => attachment.disposition === "attachment");
 	const { visible: messageListVisible } = useMessageListVisibility();
 	const isAssistantOpen = useAssistantOpen();
@@ -264,11 +273,11 @@ export function ConversationMessageCard({
 						{outbound && <MessageOpenStatus messageId={message.id} />}
 						{outbound && message.status !== "draft" && <MessageFollowUpStatus messageId={message.id} />}
 						{body.html ? (
-							<EmailHtmlRenderer html={body.html} autoAllowRemote={remote.autoAllow} onAllowRemote={remote.allowSender} />
+							<EmailHtmlRenderer html={body.html} autoAllowRemote={autoAllowRemote} onAllowRemote={remote.allowSender} />
 						) : (
 							<pre className="whitespace-pre-wrap font-sans text-sm text-neutral-900">{body.text}</pre>
 						)}
-						{body.quotedHtml && <QuotedEmailToggle html={body.quotedHtml} autoAllowRemote={remote.autoAllow} onAllowRemote={remote.allowSender} />}
+						{body.quotedHtml && <QuotedEmailToggle html={body.quotedHtml} autoAllowRemote={autoAllowRemote} onAllowRemote={remote.allowSender} />}
 						{attachments.length > 0 && (
 							<ul className="mt-4 flex flex-wrap gap-2">
 								{attachments.map((attachment) => (

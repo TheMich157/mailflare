@@ -1,3 +1,4 @@
+import { getDomain } from "tldts";
 import { authFetch } from "@/lib/auth/client";
 
 export type RemoteContentMode = "ask" | "new_sender" | "allow";
@@ -17,6 +18,29 @@ export function shouldAutoLoadRemote(policy: RemoteContentPolicy | null, spam: b
 	if (!policy || spam) return false;
 	if (policy.mode === "allow") return true;
 	return policy.mode === "new_sender" && policy.senderAllowed === true;
+}
+
+/**
+ * Returns true when an email is outbound or sent from a colleague under the
+ * same company apex domain (e.g. `michael@clipsyncloud.com` -> `mir@billing.clipsyncloud.com`),
+ * so internal branded logos load immediately without showing a broken icon.
+ */
+export function isTrustedCompanyMessage(input: {
+	sender?: string | null;
+	ownAddresses?: string[];
+	outbound?: boolean;
+	spam?: boolean;
+}): boolean {
+	if (input.spam) return false;
+	if (input.outbound) return true;
+	const senderHost = input.sender?.split("@")[1]?.trim().toLowerCase();
+	if (!senderHost || !input.ownAddresses?.length) return false;
+	const senderApex = getDomain(senderHost) ?? senderHost;
+	return input.ownAddresses.some((addr) => {
+		const ownHost = addr.split("@")[1]?.trim().toLowerCase();
+		if (!ownHost) return false;
+		return (getDomain(ownHost) ?? ownHost) === senderApex;
+	});
 }
 
 async function readPolicy(response: Response, fallback: string): Promise<RemoteContentPolicy> {
