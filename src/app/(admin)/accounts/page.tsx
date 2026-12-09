@@ -16,6 +16,8 @@ import { defaultTranslator } from "@/lib/i18n/utils";
 import { AccountAliases } from "./account-aliases";
 import { AccountsTable } from "./accounts-table";
 import { DeleteAccountsDialog } from "./delete-accounts-dialog";
+import { DirectoryEditDialog } from "@/components/contacts/directory-edit-dialog";
+import type { CompanyDirectoryEntry } from "@/lib/company/directory";
 import type { Account, AccountAliasDraft, AccountResponse, Domain } from "./types";
 
 type SharedMailboxRow = {
@@ -72,7 +74,20 @@ export default function AccountsPage() {
 	const [deptDisplayName, setDeptDisplayName] = useState("");
 	const [deptDomainId, setDeptDomainId] = useState("");
 	const [deptSaving, setDeptSaving] = useState(false);
+	const [directoryById, setDirectoryById] = useState<Record<string, CompanyDirectoryEntry>>({});
+	const [editingDirectory, setEditingDirectory] = useState<CompanyDirectoryEntry | null>(null);
 	const jmapUrl = typeof window !== "undefined" ? `${window.location.origin}/.well-known/jmap` : "/.well-known/jmap";
+
+	async function loadDirectory() {
+		try {
+			const response = await authFetch("/api/company-directory");
+			if (!response.ok) return;
+			const data = (await response.json()) as { entries?: CompanyDirectoryEntry[] };
+			const map: Record<string, CompanyDirectoryEntry> = {};
+			for (const entry of data.entries ?? []) map[entry.id] = entry;
+			setDirectoryById(map);
+		} catch {}
+	}
 
 	async function loadSharedMailboxes() {
 		try {
@@ -150,7 +165,7 @@ export default function AccountsPage() {
 			setDomains(data.domains ?? []);
 			setDomainId(data.domains?.[0]?.id ?? "");
 			setDeptDomainId(data.domains?.[0]?.id ?? "");
-			await loadSharedMailboxes();
+			await Promise.all([loadSharedMailboxes(), loadDirectory()]);
 		}).catch((error) => {
 			setMessage(error instanceof Error ? error.message : t("accounts.loadFailed"));
 		}).finally(() => setLoading(false));
@@ -236,7 +251,25 @@ export default function AccountsPage() {
 				<h2 className="text-sm font-semibold uppercase tracking-wide text-neutral-500">Staff Profiles (Individual Logins)</h2>
 				<span className="text-xs text-neutral-500">{accounts.length} profile(s)</span>
 			</div>
-			<AccountsTable accounts={accounts} currentUserId={currentUser?.id} isPrimaryAdmin={!!currentUser?.isPrimaryAdmin} loading={loading} selected={selected} onSelectedChange={setSelected} onDeleteSelected={() => setDeleteOpen(true)} onRestore={restoreAccount} restoringId={restoringId} onMintFlectarKey={canManage ? mintFlectarKey : undefined} mintingId={mintingId} />
+			<AccountsTable accounts={accounts} currentUserId={currentUser?.id} isPrimaryAdmin={!!currentUser?.isPrimaryAdmin} loading={loading} selected={selected} onSelectedChange={setSelected} onDeleteSelected={() => setDeleteOpen(true)} onRestore={restoreAccount} restoringId={restoringId} onMintFlectarKey={canManage ? mintFlectarKey : undefined} mintingId={mintingId} onEditDirectory={canManage ? (acc) => {
+				const existing = directoryById[`user:${acc.id}`];
+				setEditingDirectory(existing ?? {
+					id: `user:${acc.id}`,
+					kind: "staff",
+					targetId: acc.id,
+					name: acc.name,
+					email: acc.email,
+					otherEmails: [],
+					role: acc.isPrimaryAdmin ? "primary_admin" : acc.role === "admin" ? "admin" : "staff",
+					position: acc.isPrimaryAdmin ? "Primary Admin" : acc.role === "admin" ? "Administrator" : "Staff Member",
+					discordUsername: "",
+					discordUserId: "",
+					createdAt: acc.createdAt ?? new Date().toISOString(),
+					disabled: !!acc.disabled,
+					hasAvatar: !!acc.hasAvatar,
+					avatarUrl: null,
+				});
+			} : undefined} />
 		</div>
 
 		<div className="space-y-2">
@@ -260,9 +293,40 @@ export default function AccountsPage() {
 								</div>
 								<span className="block truncate text-sm text-neutral-500">{mbx.localPart}@{mbx.hostname}</span>
 							</div>
-							<Link href={`/mailboxes/${mbx.id}`} className="inline-flex h-8 shrink-0 items-center rounded-lg border border-neutral-200 px-3 text-xs font-medium text-neutral-700 hover:bg-neutral-100">
-								Manage Access
-							</Link>
+							<div className="flex shrink-0 items-center gap-2">
+								{canManage && (
+									<Button
+										type="button"
+										variant="ghost"
+										size="sm"
+										className="h-8 rounded-lg px-2.5 text-xs"
+										onClick={() => {
+											const existing = directoryById[`mailbox:${mbx.id}`];
+											setEditingDirectory(existing ?? {
+												id: `mailbox:${mbx.id}`,
+												kind: "department",
+												targetId: mbx.id,
+												name: mbx.displayName || mbx.localPart,
+												email: `${mbx.localPart}@${mbx.hostname}`,
+												otherEmails: [],
+												role: "department",
+												position: "Department Inbox",
+												discordUsername: "",
+												discordUserId: "",
+												createdAt: new Date().toISOString(),
+												disabled: !!mbx.disabled,
+												hasAvatar: false,
+												avatarUrl: null,
+											});
+										}}
+									>
+										Profile
+									</Button>
+								)}
+								<Link href={`/mailboxes/${mbx.id}`} className="inline-flex h-8 shrink-0 items-center rounded-lg border border-neutral-200 px-3 text-xs font-medium text-neutral-700 hover:bg-neutral-100">
+									Manage Access
+								</Link>
+							</div>
 						</div>
 					))
 				)}
@@ -342,6 +406,7 @@ export default function AccountsPage() {
 			</DialogContent>
 		</Dialog>
 		<DeleteAccountsDialog open={deleteOpen} onOpenChange={setDeleteOpen} accounts={accounts.filter((account) => selected.has(account.id))} candidates={accounts} onDeleted={async () => { setDeleteOpen(false); setSelected(new Set()); await loadAccounts(); }} />
+		<DirectoryEditDialog entry={editingDirectory} onClose={() => setEditingDirectory(null)} onSaved={() => { void loadDirectory(); }} />
 		<Dialog open={createOpen} onOpenChange={setCreateOpen}><DialogContent className="max-h-[calc(100dvh-4rem)] w-[min(640px,calc(100vw-32px))] overflow-y-auto"><DialogHeader><DialogTitle>Create Staff Profile</DialogTitle><DialogDescription>Creates a personal login account with its own password/passkey and personal mailbox (e.g. alex@). For shared team addresses like hr@ or support@, use New Department Inbox instead.</DialogDescription></DialogHeader><form onSubmit={createAccount}><fieldset disabled={saving} className="space-y-4">
 			<div className="space-y-2"><Label htmlFor="account-username">{t("auth.email")}</Label><div className="flex h-10 overflow-hidden rounded-md border border-neutral-200 bg-white"><Input id="account-username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder={t("accounts.username")} className="min-w-0 flex-1 rounded-none border-0 shadow-none" required /><span className="flex items-center text-sm text-neutral-500">@</span><Select aria-label={t("accounts.domain")} value={domainId} onChange={(event) => setDomainId(event.target.value)} containerClassName="min-w-0 max-w-[55%] shrink-0 rounded-none border-0 px-0" className="bg-transparent px-3 text-sm" required><option value="">{t("accounts.selectDomain")}</option>{domains.map((domain) => <option key={domain.id} value={domain.id}>{domain.hostname}</option>)}</Select></div></div>
 			<div className="space-y-2"><Label htmlFor="account-password">{t("auth.password")}</Label><Input id="account-password" type="password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} required /></div>

@@ -13,6 +13,7 @@ import { parseAddress } from "@/lib/utils";
 import type { ContactRequestInput } from "./types";
 import { addressesSeenInMailbox, CONTACTS_LIST_MAX_LIMIT, getContactByEmail, getContactDetailsData, listContacts, parseContactsLimit, saveManualContact, toContactDetails } from "./utils";
 import { readJsonObject } from "@/lib/http/request";
+import { listCompanyDirectory } from "@/lib/company/directory";
 
 export async function GET(request: Request) {
 	const env = getEnv();
@@ -45,8 +46,25 @@ export async function GET(request: Request) {
 			const seen = await addressesSeenInMailbox(db, access.mailbox.id, rows.map((contact) => contact.email), user.id);
 			rows = rows.filter((contact) => seen.has(contact.email)).slice(0, limit);
 		}
+		const personalContacts = rows.map((contact) => toContactDetails(contact)).filter((c): c is NonNullable<typeof c> => c !== null);
+		const seenEmails = new Set(personalContacts.map((c) => c.email.toLowerCase()));
+		const directoryEntries = await listCompanyDirectory(env, (url.searchParams.get("q") ?? "").trim());
+		const directoryContacts = directoryEntries
+			.filter((entry) => !entry.disabled && !seenEmails.has(entry.email.toLowerCase()))
+			.map((entry) => ({
+				id: `dir:${entry.id}`,
+				userId: access.mailbox.userId,
+				email: entry.email,
+				displayName: entry.position ? `${entry.name} (${entry.position})` : entry.name,
+				source: "manual" as const,
+				blocked: false,
+				hasAvatar: entry.hasAvatar,
+				lastSeenAt: entry.createdAt,
+				createdAt: entry.createdAt,
+				updatedAt: entry.createdAt,
+			}));
 		return NextResponse.json({
-			contacts: rows.map((contact) => toContactDetails(contact)),
+			contacts: [...personalContacts, ...directoryContacts].slice(0, limit),
 		});
 	}
 

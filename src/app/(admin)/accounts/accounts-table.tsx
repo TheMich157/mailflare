@@ -19,7 +19,7 @@ const STATUS_STYLES = {
 	pendingDeletion: "bg-red-100 text-red-700",
 };
 
-export function AccountsTable({ accounts, currentUserId, isPrimaryAdmin, loading, selected, onSelectedChange, onDeleteSelected, onRestore, restoringId, onMintFlectarKey, mintingId }: AccountsTableProps) {
+export function AccountsTable({ accounts, currentUserId, isPrimaryAdmin, loading, selected, onSelectedChange, onDeleteSelected, onRestore, restoringId, onMintFlectarKey, mintingId, onEditDirectory }: AccountsTableProps) {
 	const { t } = useLanguage();
 	const isSelectable = (account: AccountsTableProps["accounts"][number]) =>
 		!account.isPrimaryAdmin && account.id !== currentUserId && !account.deletedAt && (isPrimaryAdmin || account.role !== "admin");
@@ -67,7 +67,7 @@ export function AccountsTable({ accounts, currentUserId, isPrimaryAdmin, loading
 			const checkbox = <Checkbox aria-label={t("accounts.selectOne", { name: account.name })} checked={selected.has(account.id)} disabled={!isSelectable(account)} onChange={(event) => toggle(account.id, event.target.checked)} />;
 			const actionCell = account.deletedAt
 				? <span className="flex justify-end"><Button variant="ghost" size="sm" className="h-7 w-7 p-0" title={t("accounts.restore")} aria-label={t("accounts.restoreAccount", { name: account.name })} disabled={locked || restoringId === account.id} onClick={() => onRestore(account)}><RotateCcw className="h-4 w-4" /></Button></span>
-				: <span className="flex justify-end">{onMintFlectarKey && !account.disabled && !locked && <Button variant="outline" size="sm" className="h-7 rounded-lg px-2.5 text-xs font-medium" disabled={mintingId === account.id} onClick={() => onMintFlectarKey(account)}>{mintingId === account.id ? "Minting…" : "Flectar Key"}</Button>}</span>;
+				: <span className="flex justify-end gap-1.5">{onEditDirectory && !locked && <Button variant="ghost" size="sm" className="h-7 rounded-lg px-2 text-xs font-medium" onClick={() => onEditDirectory(account)}>Profile</Button>}{onMintFlectarKey && !account.disabled && !locked && <Button variant="outline" size="sm" className="h-7 rounded-lg px-2.5 text-xs font-medium" disabled={mintingId === account.id} onClick={() => onMintFlectarKey(account)}>{mintingId === account.id ? "Minting…" : "Flectar Key"}</Button>}</span>;
 			if (account.deletedAt) {
 				return <div key={account.id} className={`${rowClass} opacity-80`}>{checkbox}<div className="contents">{identity}</div>{actionCell}</div>;
 			}

@@ -12,9 +12,13 @@ import { List } from "@/components/ui/list";
 import { SectionRowSkeleton } from "@/components/page-skeletons";
 import { mobilePrimaryActionClass } from "@/components/page-header-utils";
 import { formatEmailAddress } from "@/lib/email/address";
+import { authFetch } from "@/lib/auth/client";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import type { CompanyDirectoryEntry } from "@/lib/company/directory";
 import { ContactDeleteDialog } from "./contact-delete-dialog";
 import { ContactEditDialog } from "./contact-edit-dialog";
 import { ContactRow } from "./contact-row";
+import { DirectoryEditDialog } from "./directory-edit-dialog";
 import { CONTACT_COLUMNS } from "./contacts-page-utils";
 import type { ContactListItem } from "./contacts-page-types";
 import { fetchContacts } from "./contacts-page-utils";
@@ -26,12 +30,15 @@ export function ContactsPage() {
 	const queryClient = useQueryClient();
 	const { selectedMailbox } = useSelectedMailbox();
 	const { openComposer } = useCompose();
+	const currentUser = useCurrentUser();
+	const canManageDirectory = !!currentUser && (currentUser.isPrimaryAdmin || currentUser.canManageUsers);
 	const mailboxId = selectedMailbox?.id ?? "";
 	const [input, setInput] = useState("");
 	const [query, setQuery] = useState("");
 	const [editOpen, setEditOpen] = useState(false);
 	const [editing, setEditing] = useState<ContactListItem | null>(null);
 	const [deleting, setDeleting] = useState<ContactListItem | null>(null);
+	const [editingDir, setEditingDir] = useState<CompanyDirectoryEntry | null>(null);
 
 	useEffect(() => {
 		const timer = setTimeout(() => setQuery(input.trim()), SEARCH_DEBOUNCE_MS);
@@ -44,8 +51,20 @@ export function ContactsPage() {
 		queryFn: () => fetchContacts(mailboxId, query),
 	});
 
+	const directory = useQuery({
+		queryKey: ["company-directory", query],
+		queryFn: async () => {
+			const params = query ? `?q=${encodeURIComponent(query)}` : "";
+			const response = await authFetch(`/api/company-directory${params}`);
+			if (!response.ok) return [] as CompanyDirectoryEntry[];
+			const data = (await response.json()) as { entries?: CompanyDirectoryEntry[] };
+			return (data.entries ?? []).filter((entry) => !entry.disabled);
+		},
+	});
+
 	function refresh() {
 		void queryClient.invalidateQueries({ queryKey: ["contacts", mailboxId] });
+		void queryClient.invalidateQueries({ queryKey: ["company-directory"] });
 	}
 
 	function openCreate() {
@@ -53,7 +72,8 @@ export function ContactsPage() {
 		setEditOpen(true);
 	}
 
-	const items = contacts.data ?? [];
+	const items = (contacts.data ?? []).filter((item) => !item.id.startsWith("dir:"));
+	const directoryItems = directory.data ?? [];
 
 	return (
 		<div className="px-6 py-10 lg:px-12">
@@ -78,7 +98,75 @@ export function ContactsPage() {
 				/>
 			</div>
 
+			{directoryItems.length > 0 && (
+				<section className="space-y-2.5">
+					<div className="flex items-center justify-between">
+						<h2 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
+							Company Directory (Team & Departments)
+						</h2>
+						<span className="text-xs text-neutral-500">{directoryItems.length} member(s)</span>
+					</div>
+					<div className="overflow-hidden rounded-2xl border border-neutral-200/80 bg-white">
+						{directoryItems.map((entry) => {
+							const createdLabel = new Date(entry.createdAt).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+							const discordUrl = entry.discordUserId ? `https://discord.com/users/${entry.discordUserId}` : null;
+							return (
+								<div key={entry.id} className="flex flex-col gap-3 border-b border-neutral-100 px-5 py-3.5 last:border-b-0 sm:flex-row sm:items-center sm:justify-between hover:bg-neutral-50">
+									<div className="min-w-0 space-y-1">
+										<div className="flex flex-wrap items-center gap-2">
+											<span className="font-semibold text-neutral-900">{entry.name}</span>
+											<span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${entry.kind === "department" ? "bg-indigo-100 text-indigo-700" : "bg-blue-100 text-blue-700"}`}>
+												{entry.position}
+											</span>
+											{entry.discordUsername && (
+												discordUrl ? (
+													<a href={discordUrl} target="_blank" rel="noreferrer" className="inline-flex items-center rounded-full bg-[#5865F2]/10 px-2 py-0.5 text-[11px] font-medium text-[#5865F2] hover:bg-[#5865F2]/20">
+														Discord: @{entry.discordUsername}
+													</a>
+												) : (
+													<span className="inline-flex items-center rounded-full bg-[#5865F2]/10 px-2 py-0.5 text-[11px] font-medium text-[#5865F2]">
+														Discord: @{entry.discordUsername}
+													</span>
+												)
+											)}
+										</div>
+										<div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-neutral-500">
+											<span className="font-mono text-neutral-700">{entry.email}</span>
+											{entry.otherEmails.length > 0 && <span>+{entry.otherEmails.join(", ")}</span>}
+											<span>Created {createdLabel}</span>
+										</div>
+									</div>
+									<div className="flex shrink-0 items-center gap-2">
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											className="h-7 rounded-lg px-2.5 text-xs"
+											onClick={() => openComposer({ to: [formatEmailAddress(entry.email, entry.name)] })}
+										>
+											Email
+										</Button>
+										{canManageDirectory && (
+											<Button
+												type="button"
+												variant="ghost"
+												size="sm"
+												className="h-7 rounded-lg px-2.5 text-xs"
+												onClick={() => setEditingDir(entry)}
+											>
+												Edit
+											</Button>
+										)}
+									</div>
+								</div>
+							);
+						})}
+					</div>
+				</section>
+			)}
+
 			<section className="space-y-3">
+				<h2 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Personal Contacts</h2>
 				{contacts.isLoading && <SectionRowSkeleton />}
 				{contacts.isError && (
 					<p role="alert" className="rounded-2xl bg-white px-5 py-4 text-sm text-red-600">
@@ -134,6 +222,11 @@ export function ContactsPage() {
 					if (!open) setDeleting(null);
 				}}
 				onDeleted={refresh}
+			/>
+			<DirectoryEditDialog
+				entry={editingDir}
+				onClose={() => setEditingDir(null)}
+				onSaved={refresh}
 			/>
 		</div>
 	);

@@ -12,6 +12,7 @@ export type AccountsTableProps = {
 	restoringId: string | null;
 	onMintFlectarKey?: (account: Account) => void;
 	mintingId?: string | null;
+	onEditDirectory?: (account: Account) => void;
 };
 
 export type DeleteAccountsDialogProps = {
