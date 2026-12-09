@@ -10,6 +10,8 @@ export type AccountsTableProps = {
 	onDeleteSelected: () => void;
 	onRestore: (account: Account) => void;
 	restoringId: string | null;
+	onMintFlectarKey?: (account: Account) => void;
+	mintingId?: string | null;
 };
 
 export type DeleteAccountsDialogProps = {

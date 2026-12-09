@@ -44,6 +44,33 @@ export default function AccountsPage() {
 	const [selected, setSelected] = useState<Set<string>>(new Set());
 	const [deleteOpen, setDeleteOpen] = useState(false);
 	const [restoringId, setRestoringId] = useState<string | null>(null);
+	const [mintingId, setMintingId] = useState<string | null>(null);
+	const [mintedFlectar, setMintedFlectar] = useState<{ email: string; sessionUrl: string; appPassword: string } | null>(null);
+	const [copiedField, setCopiedField] = useState<string | null>(null);
+	const jmapUrl = typeof window !== "undefined" ? `${window.location.origin}/.well-known/jmap` : "/.well-known/jmap";
+
+	async function copyText(key: string, value: string) {
+		try {
+			await navigator.clipboard.writeText(value);
+			setCopiedField(key);
+			setTimeout(() => setCopiedField((prev) => (prev === key ? null : prev)), 1800);
+		} catch {}
+	}
+
+	async function mintFlectarKey(account: Account) {
+		setMintingId(account.id);
+		setMessage(null);
+		try {
+			const response = await authFetch(`/api/accounts/${account.id}/flectar-key`, { method: "POST" });
+			const data = (await response.json()) as { jmap?: { email: string; sessionUrl: string; appPassword: string }; error?: string };
+			if (!response.ok || !data.jmap) throw new Error(data.error ?? "Failed to mint Flectar Mail key");
+			setMintedFlectar(data.jmap);
+		} catch (error) {
+			setMessage(error instanceof Error ? error.message : "Failed to mint Flectar Mail key");
+		} finally {
+			setMintingId(null);
+		}
+	}
 
 	async function loadAccounts() {
 		const data = await fetchAccounts();
@@ -105,8 +132,46 @@ export default function AccountsPage() {
 
 	return <div className="space-y-6">
 		<div className="flex items-center justify-between gap-4"><div><h1 className="text-2xl md:text-3xl font-medium text-neutral-900">{t("accounts.title")}</h1><p className="mt-2 text-sm text-neutral-500">{t("accounts.description")}</p></div>{canManage && <Button className={mobilePrimaryActionClass} onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4" />{t("accounts.new")}</Button>}</div>
+		<div className="rounded-2xl border border-blue-200/80 bg-gradient-to-r from-blue-50/90 to-indigo-50/70 p-4 dark:border-blue-500/25 dark:from-blue-950/35 dark:to-indigo-950/25">
+			<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+				<div className="space-y-1">
+					<div className="flex items-center gap-2">
+						<span className="inline-flex items-center rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white">Flectar Mail Ready</span>
+						<h2 className="text-sm font-semibold text-neutral-900">Company Native Desktop Client (~20 MB RAM)</h2>
+					</div>
+					<p className="text-xs text-neutral-600">Click <strong>Flectar Key</strong> on any account below to mint a JMAP app password, or manage all company accounts directly inside Flectar Mail (Settings → Company Mail).</p>
+				</div>
+				<div className="flex flex-wrap items-center gap-2">
+					<Button type="button" variant="outline" size="sm" className="h-8 rounded-lg text-xs" onClick={() => copyText("jmap-url", jmapUrl)}>{copiedField === "jmap-url" ? "Copied JMAP URL" : "Copy JMAP URL"}</Button>
+					<a href="https://github.com/TheMich157/mailflare/actions/workflows/build-desktop.yml" target="_blank" rel="noreferrer" className="inline-flex h-8 items-center rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700">Get Flectar Desktop</a>
+				</div>
+			</div>
+		</div>
 		{message && !createOpen && <p role="alert" className="text-sm text-red-600">{message}</p>}
-		<AccountsTable accounts={accounts} currentUserId={currentUser?.id} isPrimaryAdmin={!!currentUser?.isPrimaryAdmin} loading={loading} selected={selected} onSelectedChange={setSelected} onDeleteSelected={() => setDeleteOpen(true)} onRestore={restoreAccount} restoringId={restoringId} />
+		<AccountsTable accounts={accounts} currentUserId={currentUser?.id} isPrimaryAdmin={!!currentUser?.isPrimaryAdmin} loading={loading} selected={selected} onSelectedChange={setSelected} onDeleteSelected={() => setDeleteOpen(true)} onRestore={restoreAccount} restoringId={restoringId} onMintFlectarKey={canManage ? mintFlectarKey : undefined} mintingId={mintingId} />
+		<Dialog open={!!mintedFlectar} onOpenChange={(open) => { if (!open) setMintedFlectar(null); }}>
+			<DialogContent className="w-[min(520px,calc(100vw-32px))]">
+				<DialogHeader>
+					<DialogTitle>Flectar Mail Connection Key</DialogTitle>
+					<DialogDescription>Copy this one-time JMAP app password and paste it into Flectar Mail (Mailflare / Company Mail). It will not be shown again.</DialogDescription>
+				</DialogHeader>
+				{mintedFlectar && <div className="space-y-3 text-sm">
+					<div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 space-y-2">
+						<div className="flex items-center justify-between gap-2"><span className="text-xs text-neutral-500">Email</span><Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => copyText("m-email", mintedFlectar.email)}>{copiedField === "m-email" ? "Copied" : "Copy"}</Button></div>
+						<p className="font-mono text-xs break-all text-neutral-900">{mintedFlectar.email}</p>
+					</div>
+					<div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 space-y-2">
+						<div className="flex items-center justify-between gap-2"><span className="text-xs text-neutral-500">JMAP Discovery URL</span><Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => copyText("m-url", mintedFlectar.sessionUrl)}>{copiedField === "m-url" ? "Copied" : "Copy"}</Button></div>
+						<p className="font-mono text-xs break-all text-neutral-900">{mintedFlectar.sessionUrl}</p>
+					</div>
+					<div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3 space-y-2">
+						<div className="flex items-center justify-between gap-2"><span className="text-xs font-medium text-blue-700">App Password (shown once)</span><Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => copyText("m-pass", mintedFlectar.appPassword)}>{copiedField === "m-pass" ? "Copied" : "Copy"}</Button></div>
+						<p className="font-mono text-sm font-semibold break-all text-neutral-900">{mintedFlectar.appPassword}</p>
+					</div>
+					<div className="flex justify-end"><Button type="button" onClick={() => setMintedFlectar(null)}>Done</Button></div>
+				</div>}
+			</DialogContent>
+		</Dialog>
 		<DeleteAccountsDialog open={deleteOpen} onOpenChange={setDeleteOpen} accounts={accounts.filter((account) => selected.has(account.id))} candidates={accounts} onDeleted={async () => { setDeleteOpen(false); setSelected(new Set()); await loadAccounts(); }} />
 		<Dialog open={createOpen} onOpenChange={setCreateOpen}><DialogContent className="max-h-[calc(100dvh-4rem)] w-[min(640px,calc(100vw-32px))] overflow-y-auto"><DialogHeader><DialogTitle>{t("accounts.addTitle")}</DialogTitle><DialogDescription>{t("accounts.addDescription")}</DialogDescription></DialogHeader><form onSubmit={createAccount}><fieldset disabled={saving} className="space-y-4">
 			<div className="space-y-2"><Label htmlFor="account-username">{t("auth.email")}</Label><div className="flex h-10 overflow-hidden rounded-md border border-neutral-200 bg-white"><Input id="account-username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder={t("accounts.username")} className="min-w-0 flex-1 rounded-none border-0 shadow-none" required /><span className="flex items-center text-sm text-neutral-500">@</span><Select aria-label={t("accounts.domain")} value={domainId} onChange={(event) => setDomainId(event.target.value)} containerClassName="min-w-0 max-w-[55%] shrink-0 rounded-none border-0 px-0" className="bg-transparent px-3 text-sm" required><option value="">{t("accounts.selectDomain")}</option>{domains.map((domain) => <option key={domain.id} value={domain.id}>{domain.hostname}</option>)}</Select></div></div>
