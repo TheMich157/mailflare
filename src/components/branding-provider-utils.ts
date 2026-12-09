@@ -4,6 +4,9 @@ export const DEFAULT_BRANDING: Branding = {
 	appName: "Mailflare",
 	hasCustomIcon: false,
 	canCustomizeBranding: true,
+	shareSiteName: "ClipSync Cloud",
+	shareTitle: "ClipSync Cloud Mail",
+	shareDescription: "Private company webmail & team inbox for ClipSync Cloud.",
 };
 
 export async function fetchBranding(): Promise<Branding> {

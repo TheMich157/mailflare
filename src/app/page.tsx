@@ -7,7 +7,7 @@ import { getServerTranslator } from "@/lib/i18n/server";
 import { getCurrentUser } from "@/lib/auth/cookies";
 import { getEnv } from "@/lib/cloudflare";
 import { LanguageSelector } from "@/components/language-selector";
-import { getHomeBranding } from "./home-server-utils";
+import { buildShareMetadata, getHomeBranding } from "./home-server-utils";
 import { HomeAuthProvider } from "./home-auth";
 import { HomeHeaderActions } from "./home-header-actions";
 import { HomeHeroActions } from "./home-hero-actions";
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const branding = await getHomeBranding();
   return {
-    title: branding.appName,
+    ...buildShareMetadata(branding),
     icons: { icon: branding.hasCustomIcon ? "/api/branding/icon" : "/icon-96.png" },
   };
 }

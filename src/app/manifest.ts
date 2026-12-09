@@ -1,10 +1,16 @@
 import type { MetadataRoute } from "next";
+import { getHomeBranding } from "./home-server-utils";
 
-export default function manifest(): MetadataRoute.Manifest {
+export const dynamic = "force-dynamic";
+
+export default async function manifest(): Promise<MetadataRoute.Manifest> {
+	const branding = await getHomeBranding();
+	const name = branding.shareTitle || branding.appName || "ClipSync Cloud Mail";
+	const shortName = branding.appName || name;
 	return {
-		name: "Mailflare",
-		short_name: "Mailflare",
-		description: "Email, anywhere.",
+		name,
+		short_name: shortName,
+		description: branding.shareDescription || "Private company webmail & team inbox for ClipSync Cloud.",
 		id: "/",
 		scope: "/",
 		start_url: "/inbox",

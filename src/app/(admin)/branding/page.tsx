@@ -15,18 +15,25 @@ export default function BrandingPage() {
 	const { t } = useLanguage();
 	const branding = useBranding();
 	const [appName, setAppName] = useState(branding.appName);
+	const [shareSiteName, setShareSiteName] = useState(branding.shareSiteName);
+	const [shareTitle, setShareTitle] = useState(branding.shareTitle);
+	const [shareDescription, setShareDescription] = useState(branding.shareDescription);
 	const [icon, setIcon] = useState<File | null>(null);
 	const [preview, setPreview] = useState<string | null>(null);
 	const [status, setStatus] = useState<string | null>(null);
 	const [saving, setSaving] = useState(false);
 	const inputRef = useRef<HTMLInputElement>(null);
 	const previewRef = useRef<string | null>(null);
-	const [syncedAppName, setSyncedAppName] = useState(branding.appName);
+	const [syncedKey, setSyncedKey] = useState(`${branding.appName}|${branding.shareSiteName}|${branding.shareTitle}|${branding.shareDescription}`);
 
-	// Reset the field whenever the saved name changes.
-	if (syncedAppName !== branding.appName) {
-		setSyncedAppName(branding.appName);
+	// Reset the fields whenever saved branding changes.
+	const nextSyncedKey = `${branding.appName}|${branding.shareSiteName}|${branding.shareTitle}|${branding.shareDescription}`;
+	if (syncedKey !== nextSyncedKey) {
+		setSyncedKey(nextSyncedKey);
 		setAppName(branding.appName);
+		setShareSiteName(branding.shareSiteName);
+		setShareTitle(branding.shareTitle);
+		setShareDescription(branding.shareDescription);
 	}
 
 	// Free the preview's object URL when leaving the page.
@@ -50,7 +57,11 @@ export default function BrandingPage() {
 		setSaving(true);
 		setStatus(null);
 		try {
-			await saveBranding(appName.trim(), icon);
+			await saveBranding(appName.trim(), icon, {
+				shareSiteName: shareSiteName.trim(),
+				shareTitle: shareTitle.trim(),
+				shareDescription: shareDescription.trim(),
+			});
 			await branding.refreshBranding();
 			setIcon(null);
 			// Drop the preview and the file input's value so the same file can be chosen again.
@@ -88,6 +99,37 @@ export default function BrandingPage() {
 								<img src={preview ?? branding.iconUrl} alt={t("branding.iconPreview")} className="h-16 w-16 rounded-2xl object-cover" />
 								<span className="text-sm text-neutral-600"><ImagePlus className="mb-1 h-5 w-5" />{t("branding.chooseImage")}<br /><span className="text-xs text-neutral-500">{t("branding.maxSize")}</span></span>
 							</button>
+						</div>
+						<div className="space-y-4 border-t border-neutral-100 pt-6">
+							<div>
+								<h3 className="text-sm font-semibold text-neutral-900">Link Share Preview (Discord, Slack, iMessage)</h3>
+								<p className="mt-0.5 text-xs text-neutral-500">Controls the card title, site label, and description shown when someone pastes your webmail link.</p>
+							</div>
+							<div className="grid gap-4 sm:grid-cols-2">
+								<div className="space-y-2">
+									<Label htmlFor="shareSiteName">Site Name</Label>
+									<Input id="shareSiteName" value={shareSiteName} maxLength={80} placeholder="ClipSync Cloud" onChange={(event) => setShareSiteName(event.target.value)} />
+								</div>
+								<div className="space-y-2">
+									<Label htmlFor="shareTitle">Link Preview Title</Label>
+									<Input id="shareTitle" value={shareTitle} maxLength={100} placeholder="ClipSync Cloud Mail" onChange={(event) => setShareTitle(event.target.value)} />
+								</div>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="shareDescription">Link Preview Description</Label>
+								<Input id="shareDescription" value={shareDescription} maxLength={240} placeholder="Private company webmail & team inbox for ClipSync Cloud." onChange={(event) => setShareDescription(event.target.value)} />
+							</div>
+							<div className="rounded-xl border border-neutral-200 bg-neutral-50/80 p-3.5">
+								<p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-neutral-400">Preview</p>
+								<div className="flex items-start gap-3 rounded-lg border-l-4 border-blue-600 bg-white p-3 shadow-xs">
+									<div className="min-w-0 flex-1 space-y-1">
+										<p className="truncate text-xs text-neutral-500">{shareSiteName.trim() || "ClipSync Cloud"}</p>
+										<p className="truncate text-sm font-semibold text-blue-600">{shareTitle.trim() || appName.trim() || "ClipSync Cloud Mail"}</p>
+										<p className="line-clamp-2 text-xs text-neutral-600">{shareDescription.trim() || "Private company webmail & team inbox for ClipSync Cloud."}</p>
+									</div>
+									<img src={preview ?? branding.iconUrl} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+								</div>
+							</div>
 						</div>
 						{status && <p role="status" className="text-sm text-neutral-600">{status}</p>}
 						<Button type="submit" disabled={saving || !appName.trim()}>{saving ? t("common.saving") : t("branding.save")}</Button>

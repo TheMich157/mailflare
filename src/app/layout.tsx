@@ -6,7 +6,7 @@ import { DEFAULT_LOCALE, getDirection } from "@/lib/i18n/utils";
 import { getRequestLocale, loadServerMessages } from "@/lib/i18n/server";
 import { sidebarBootstrapScript } from "@/components/sidebar-state-utils";
 import { themeBootstrapScript } from "@/components/theme-utils";
-import { getHomeBranding } from "./home-server-utils";
+import { buildShareMetadata, getHomeBranding } from "./home-server-utils";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -30,14 +30,13 @@ export const viewport: Viewport = {
 };
 
 export async function generateMetadata(): Promise<Metadata> {
-	const { appName } = await getHomeBranding();
+	const branding = await getHomeBranding();
 	return {
-		title: appName,
-		description: "Multi-tenant email on Cloudflare",
+		...buildShareMetadata(branding),
 		icons: { icon: "/api/branding/icon", apple: "/apple-touch-icon.png" },
 		appleWebApp: {
 			capable: true,
-			title: appName,
+			title: branding.appName,
 			statusBarStyle: "default",
 		},
 		robots: {
