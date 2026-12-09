@@ -26,6 +26,12 @@ body {
 	font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
 
+@media (display-mode: window-controls-overlay) {
+	body {
+		padding-top: env(titlebar-area-height, 36px);
+	}
+}
+
 pre {
 	font-family: var(--font-geist-sans), system-ui, sans-serif;
 }

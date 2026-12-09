@@ -9,7 +9,6 @@ export default function manifest(): MetadataRoute.Manifest {
 		scope: "/",
 		start_url: "/inbox",
 		display: "standalone",
-		display_override: ["window-controls-overlay", "standalone"],
 		categories: ["productivity", "communication"],
 		background_color: "#0f1117",
 		theme_color: "#2563eb",
