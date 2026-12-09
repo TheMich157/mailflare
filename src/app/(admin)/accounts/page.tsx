@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { mobilePrimaryActionClass } from "@/components/page-header-utils";
 import { useEffect, useState } from "react";
 import { Plus } from "@/components/icons";
@@ -16,6 +17,24 @@ import { AccountAliases } from "./account-aliases";
 import { AccountsTable } from "./accounts-table";
 import { DeleteAccountsDialog } from "./delete-accounts-dialog";
 import type { Account, AccountAliasDraft, AccountResponse, Domain } from "./types";
+
+type SharedMailboxRow = {
+	id: string;
+	localPart: string;
+	hostname: string;
+	displayName: string | null;
+	type: string;
+	disabled?: boolean;
+};
+
+const DEPARTMENT_PRESETS = [
+	{ localPart: "hr", displayName: "Human Resources" },
+	{ localPart: "support", displayName: "Customer Support" },
+	{ localPart: "billing", displayName: "Billing & Finance" },
+	{ localPart: "sales", displayName: "Sales Team" },
+	{ localPart: "security", displayName: "Security Desk" },
+	{ localPart: "info", displayName: "General Inquiries" },
+];
 
 async function fetchAccounts(): Promise<AccountResponse> {
 	const response = await authFetch("/api/accounts");
@@ -47,7 +66,52 @@ export default function AccountsPage() {
 	const [mintingId, setMintingId] = useState<string | null>(null);
 	const [mintedFlectar, setMintedFlectar] = useState<{ email: string; sessionUrl: string; appPassword: string } | null>(null);
 	const [copiedField, setCopiedField] = useState<string | null>(null);
+	const [sharedMailboxes, setSharedMailboxes] = useState<SharedMailboxRow[]>([]);
+	const [deptOpen, setDeptOpen] = useState(false);
+	const [deptLocalPart, setDeptLocalPart] = useState("");
+	const [deptDisplayName, setDeptDisplayName] = useState("");
+	const [deptDomainId, setDeptDomainId] = useState("");
+	const [deptSaving, setDeptSaving] = useState(false);
 	const jmapUrl = typeof window !== "undefined" ? `${window.location.origin}/.well-known/jmap` : "/.well-known/jmap";
+
+	async function loadSharedMailboxes() {
+		try {
+			const response = await authFetch("/api/mailboxes");
+			if (!response.ok) return;
+			const data = (await response.json()) as { mailboxes?: SharedMailboxRow[] };
+			setSharedMailboxes((data.mailboxes ?? []).filter((mbx) => mbx.type === "shared"));
+		} catch {}
+	}
+
+	async function createDepartmentMailbox(event: React.FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		setDeptSaving(true);
+		setMessage(null);
+		try {
+			const response = await authFetch("/api/mailboxes", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					domainId: deptDomainId || domainId,
+					localPart: deptLocalPart.trim().toLowerCase(),
+					displayName: deptDisplayName.trim() || deptLocalPart.trim(),
+					type: "shared",
+				}),
+			});
+			const data = (await response.json()) as { error?: unknown };
+			if (!response.ok) {
+				throw new Error(typeof data.error === "string" ? data.error : "Could not create department inbox");
+			}
+			setDeptLocalPart("");
+			setDeptDisplayName("");
+			setDeptOpen(false);
+			await loadSharedMailboxes();
+		} catch (error) {
+			setMessage(error instanceof Error ? error.message : "Could not create department inbox");
+		} finally {
+			setDeptSaving(false);
+		}
+	}
 
 	async function copyText(key: string, value: string) {
 		try {
@@ -85,6 +149,8 @@ export default function AccountsPage() {
 			if (!response.ok) throw new Error(data.error ?? t("accounts.domainsFailed"));
 			setDomains(data.domains ?? []);
 			setDomainId(data.domains?.[0]?.id ?? "");
+			setDeptDomainId(data.domains?.[0]?.id ?? "");
+			await loadSharedMailboxes();
 		}).catch((error) => {
 			setMessage(error instanceof Error ? error.message : t("accounts.loadFailed"));
 		}).finally(() => setLoading(false));
@@ -131,7 +197,24 @@ export default function AccountsPage() {
 	}
 
 	return <div className="space-y-6">
-		<div className="flex items-center justify-between gap-4"><div><h1 className="text-2xl md:text-3xl font-medium text-neutral-900">{t("accounts.title")}</h1><p className="mt-2 text-sm text-neutral-500">{t("accounts.description")}</p></div>{canManage && <Button className={mobilePrimaryActionClass} onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4" />{t("accounts.new")}</Button>}</div>
+		<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+			<div>
+				<h1 className="text-2xl md:text-3xl font-medium text-neutral-900">Staff Profiles & Department Inboxes</h1>
+				<p className="mt-1.5 text-sm text-neutral-500">Create individual staff login accounts (e.g. alex@) separately from shared department inboxes (e.g. hr@, support@, billing@).</p>
+			</div>
+			{canManage && (
+				<div className="flex flex-wrap items-center gap-2">
+					<Button variant="outline" onClick={() => setDeptOpen(true)}>
+						<Plus className="h-4 w-4" />
+						New Department Inbox
+					</Button>
+					<Button className={mobilePrimaryActionClass} onClick={() => setCreateOpen(true)}>
+						<Plus className="h-4 w-4" />
+						New Staff Profile
+					</Button>
+				</div>
+			)}
+		</div>
 		<div className="rounded-2xl border border-blue-200/80 bg-gradient-to-r from-blue-50/90 to-indigo-50/70 p-4 dark:border-blue-500/25 dark:from-blue-950/35 dark:to-indigo-950/25">
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 				<div className="space-y-1">
@@ -148,7 +231,93 @@ export default function AccountsPage() {
 			</div>
 		</div>
 		{message && !createOpen && <p role="alert" className="text-sm text-red-600">{message}</p>}
-		<AccountsTable accounts={accounts} currentUserId={currentUser?.id} isPrimaryAdmin={!!currentUser?.isPrimaryAdmin} loading={loading} selected={selected} onSelectedChange={setSelected} onDeleteSelected={() => setDeleteOpen(true)} onRestore={restoreAccount} restoringId={restoringId} onMintFlectarKey={canManage ? mintFlectarKey : undefined} mintingId={mintingId} />
+		<div className="space-y-2">
+			<div className="flex items-center justify-between">
+				<h2 className="text-sm font-semibold uppercase tracking-wide text-neutral-500">Staff Profiles (Individual Logins)</h2>
+				<span className="text-xs text-neutral-500">{accounts.length} profile(s)</span>
+			</div>
+			<AccountsTable accounts={accounts} currentUserId={currentUser?.id} isPrimaryAdmin={!!currentUser?.isPrimaryAdmin} loading={loading} selected={selected} onSelectedChange={setSelected} onDeleteSelected={() => setDeleteOpen(true)} onRestore={restoreAccount} restoringId={restoringId} onMintFlectarKey={canManage ? mintFlectarKey : undefined} mintingId={mintingId} />
+		</div>
+
+		<div className="space-y-2">
+			<div className="flex items-center justify-between">
+				<h2 className="text-sm font-semibold uppercase tracking-wide text-neutral-500">Department & Shared Inboxes (hr@, support@, billing@)</h2>
+				<span className="text-xs text-neutral-500">{sharedMailboxes.length} inbox(es)</span>
+			</div>
+			<div className="overflow-hidden rounded-3xl bg-white">
+				{sharedMailboxes.length === 0 ? (
+					<div className="flex flex-col items-start justify-between gap-3 px-5 py-5 sm:flex-row sm:items-center">
+						<p className="text-sm text-neutral-500">No shared department inboxes yet. Create addresses like <strong>hr@</strong>, <strong>support@</strong>, or <strong>billing@</strong> that multiple staff members can access without sharing a login.</p>
+						{canManage && <Button variant="outline" size="sm" onClick={() => setDeptOpen(true)}><Plus className="h-4 w-4" />Create Department Inbox</Button>}
+					</div>
+				) : (
+					sharedMailboxes.map((mbx) => (
+						<div key={mbx.id} className="flex items-center justify-between gap-4 border-b border-neutral-100 px-5 py-3.5 last:border-b-0 hover:bg-neutral-50">
+							<div className="min-w-0">
+								<div className="flex items-center gap-2">
+									<span className="truncate font-semibold text-neutral-900">{mbx.displayName || mbx.localPart}</span>
+									<span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">Department</span>
+								</div>
+								<span className="block truncate text-sm text-neutral-500">{mbx.localPart}@{mbx.hostname}</span>
+							</div>
+							<Link href={`/mailboxes/${mbx.id}`} className="inline-flex h-8 shrink-0 items-center rounded-lg border border-neutral-200 px-3 text-xs font-medium text-neutral-700 hover:bg-neutral-100">
+								Manage Access
+							</Link>
+						</div>
+					))
+				)}
+			</div>
+		</div>
+
+		<Dialog open={deptOpen} onOpenChange={setDeptOpen}>
+			<DialogContent className="w-[min(560px,calc(100vw-32px))]">
+				<DialogHeader>
+					<DialogTitle>Create Department / Shared Inbox</DialogTitle>
+					<DialogDescription>Shared inboxes (like hr@, support@, billing@) do not need their own password — assign staff members to read and reply from them.</DialogDescription>
+				</DialogHeader>
+				<form onSubmit={createDepartmentMailbox}>
+					<fieldset disabled={deptSaving} className="space-y-4">
+						<div className="space-y-1.5">
+							<Label>Quick presets</Label>
+							<div className="flex flex-wrap gap-1.5">
+								{DEPARTMENT_PRESETS.map((preset) => (
+									<button
+										key={preset.localPart}
+										type="button"
+										onClick={() => {
+											setDeptLocalPart(preset.localPart);
+											setDeptDisplayName(preset.displayName);
+										}}
+										className="rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs font-medium text-neutral-700 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700"
+									>
+										{preset.localPart}@
+									</button>
+								))}
+							</div>
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor="dept-address">Department Address</Label>
+							<div className="flex h-10 overflow-hidden rounded-md border border-neutral-200 bg-white">
+								<Input id="dept-address" value={deptLocalPart} onChange={(event) => setDeptLocalPart(event.target.value)} placeholder="hr" className="min-w-0 flex-1 rounded-none border-0 shadow-none" required />
+								<span className="flex items-center text-sm text-neutral-500">@</span>
+								<Select aria-label="Department domain" value={deptDomainId || domainId} onChange={(event) => setDeptDomainId(event.target.value)} containerClassName="min-w-0 max-w-[55%] shrink-0 rounded-none border-0 px-0" className="bg-transparent px-3 text-sm" required>
+									<option value="">Select domain</option>
+									{domains.map((domain) => <option key={domain.id} value={domain.id}>{domain.hostname}</option>)}
+								</Select>
+							</div>
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor="dept-name">Department Name</Label>
+							<Input id="dept-name" value={deptDisplayName} onChange={(event) => setDeptDisplayName(event.target.value)} placeholder="Human Resources" required />
+						</div>
+						<div className="flex justify-end gap-2">
+							<Button type="button" variant="outline" onClick={() => setDeptOpen(false)}>Cancel</Button>
+							<Button type="submit" disabled={deptSaving || !(deptDomainId || domainId)}>{deptSaving ? "Creating…" : "Create Department Inbox"}</Button>
+						</div>
+					</fieldset>
+				</form>
+			</DialogContent>
+		</Dialog>
 		<Dialog open={!!mintedFlectar} onOpenChange={(open) => { if (!open) setMintedFlectar(null); }}>
 			<DialogContent className="w-[min(520px,calc(100vw-32px))]">
 				<DialogHeader>
@@ -173,7 +342,7 @@ export default function AccountsPage() {
 			</DialogContent>
 		</Dialog>
 		<DeleteAccountsDialog open={deleteOpen} onOpenChange={setDeleteOpen} accounts={accounts.filter((account) => selected.has(account.id))} candidates={accounts} onDeleted={async () => { setDeleteOpen(false); setSelected(new Set()); await loadAccounts(); }} />
-		<Dialog open={createOpen} onOpenChange={setCreateOpen}><DialogContent className="max-h-[calc(100dvh-4rem)] w-[min(640px,calc(100vw-32px))] overflow-y-auto"><DialogHeader><DialogTitle>{t("accounts.addTitle")}</DialogTitle><DialogDescription>{t("accounts.addDescription")}</DialogDescription></DialogHeader><form onSubmit={createAccount}><fieldset disabled={saving} className="space-y-4">
+		<Dialog open={createOpen} onOpenChange={setCreateOpen}><DialogContent className="max-h-[calc(100dvh-4rem)] w-[min(640px,calc(100vw-32px))] overflow-y-auto"><DialogHeader><DialogTitle>Create Staff Profile</DialogTitle><DialogDescription>Creates a personal login account with its own password/passkey and personal mailbox (e.g. alex@). For shared team addresses like hr@ or support@, use New Department Inbox instead.</DialogDescription></DialogHeader><form onSubmit={createAccount}><fieldset disabled={saving} className="space-y-4">
 			<div className="space-y-2"><Label htmlFor="account-username">{t("auth.email")}</Label><div className="flex h-10 overflow-hidden rounded-md border border-neutral-200 bg-white"><Input id="account-username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder={t("accounts.username")} className="min-w-0 flex-1 rounded-none border-0 shadow-none" required /><span className="flex items-center text-sm text-neutral-500">@</span><Select aria-label={t("accounts.domain")} value={domainId} onChange={(event) => setDomainId(event.target.value)} containerClassName="min-w-0 max-w-[55%] shrink-0 rounded-none border-0 px-0" className="bg-transparent px-3 text-sm" required><option value="">{t("accounts.selectDomain")}</option>{domains.map((domain) => <option key={domain.id} value={domain.id}>{domain.hostname}</option>)}</Select></div></div>
 			<div className="space-y-2"><Label htmlFor="account-password">{t("auth.password")}</Label><Input id="account-password" type="password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} required /></div>
 			{canChooseRole && <div className="space-y-2"><Label htmlFor="account-role">{t("accounts.role")}</Label><Select id="account-role" value={role} onChange={(event) => setRole(event.target.value as "admin" | "user")} containerClassName="h-10 w-full bg-white px-0" className="px-3 text-sm"><option value="user">{t("accounts.roleUser")}</option><option value="admin">{t("accounts.roleAdmin")}</option></Select></div>}
