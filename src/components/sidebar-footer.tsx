@@ -1,7 +1,6 @@
 "use client";
 
 import packageJson from "../../package.json";
-import { SourceCodeLink } from "@/components/source-code-link";
 import { useSidebar } from "./sidebar-state";
 import { useShortcuts } from "./shortcuts";
 import { Keyboard } from "@/components/icons";
@@ -40,17 +39,7 @@ export function PoweredBy({ className = "px-1" }: { className?: string }) {
 	const { t } = useLanguage();
 	return (
       <p className={`${className} text-[11px] text-neutral-500`}>
-        {t("navigation.poweredBy")}{" "}
-        <a
-          href={`https://mailflare.co/?ref=${typeof window !== "undefined" ? location.hostname : ""}&v=${packageJson.version}`}
-          target="_blank"
-          className="hover:underline text-neutral-500"
-          rel="noreferrer"
-        >
-          Mailflare v{packageJson.version}
-        </a>
-        {" · "}
-        <SourceCodeLink />
+        {t("navigation.poweredBy")} Mailflare v{packageJson.version}
       </p>
 	);
 }

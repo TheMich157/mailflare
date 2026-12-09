@@ -21,6 +21,10 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Install NASM (for aws-lc-sys on Windows)
+        shell: pwsh
+        run: choco install nasm -y --no-progress
+
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
         with:
