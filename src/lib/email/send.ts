@@ -6,7 +6,7 @@ import { buildSnippet } from "@/lib/email/parse";
 import { dispatchWebhooks } from "@/lib/email/webhooks";
 import { upsertContactsFromAddresses } from "@/lib/contacts/service";
 import { getAuthorizedSenderAddress } from "@/lib/email/sender";
-import { getEmailAddress, getEmailAddressList, joinEmailAddressList, splitEmailAddressList } from "@/lib/email/address";
+import { containsControlCharacter, getEmailAddress, getEmailAddressList, joinEmailAddressList, splitEmailAddressList } from "@/lib/email/address";
 import { formatMessageIdHeader, normalizeMessageId, parseMessageIdList } from "@/lib/email/threading";
 import { createAuditLog } from "@/lib/mailboxes/audit";
 import { loadMessageAttachmentContents, storeMessageAttachments, validateAttachments } from "@/lib/email/attachments";
@@ -94,10 +94,14 @@ export async function sendEmail(
 	const maxAttachmentMb = await getOutboundAttachmentMaxMb(env);
 	validateAttachments(attachments, maxAttachmentMb);
 	if (input.subject.length > 998) throw new Error("Subject exceeds Cloudflare's 998-character limit");
+	if (containsControlCharacter(input.subject)) throw new Error("Subject cannot contain control characters");
 
 	const to = toRecipientList(input.to);
 	const cc = toRecipientList(input.cc);
 	const bcc = toRecipientList(input.bcc);
+	if ([...to, ...cc, ...bcc].some((entry) => containsControlCharacter(entry))) {
+		throw new Error("Recipient names cannot contain control characters");
+	}
 	if (to.length === 0) throw new Error("At least one recipient is required");
 	if (to.length + cc.length + bcc.length > MAX_RECIPIENTS) {
 		throw new Error(`A message can have at most ${MAX_RECIPIENTS} recipients`);

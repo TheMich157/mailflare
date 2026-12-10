@@ -11,7 +11,7 @@ import { tracksAccountIdentity } from "@/lib/profile/identity-utils";
 import { mailboxSchema } from "@/lib/validators";
 import { ensureMailboxDomainRouting, getMailboxDomainAddresses } from "@/lib/mailboxes/domain-addresses";
 import { normalizeRecipientLocalPart } from "@/lib/email/recipient-address";
-import { canUseAllDomainsPolicy, getApexPolicyError } from "@/lib/company/domain-policy";
+import { getApexPolicyError, isOfficialHolder, resolvedUseAllDomains } from "@/lib/company/domain-policy";
 import { ensurePersonalMailbox } from "./utils";
 
 export async function GET(request: Request) {
@@ -76,12 +76,10 @@ export async function POST(request: Request) {
 	}
 	const apexPolicyError = getApexPolicyError({
 		hostname: domain.hostname,
-		isOfficialHolder: ownerRole === "admin",
+		isOfficialHolder: isOfficialHolder({ role: ownerRole, mailboxType }),
 		mailboxType,
 	});
-	if (apexPolicyError) {
-		return NextResponse.json({ error: apexPolicyError }, { status: 403 });
-	}
+	if (apexPolicyError) return NextResponse.json({ error: apexPolicyError }, { status: 403 });
 
 	const localPart = parsed.data.localPart.toLowerCase();
 	if (await isReportAddressReserved(env, domain.id, localPart)) return NextResponse.json({ error: "This address is reserved for DMARC reports" }, { status: 409 });
@@ -100,10 +98,10 @@ export async function POST(request: Request) {
 	}
 
 	const id = newId("mbx");
-	const useAllDomains = canUseAllDomainsPolicy({
-		isOfficialHolder: ownerRole === "admin",
+	const useAllDomains = resolvedUseAllDomains({
+		role: ownerRole,
 		mailboxType,
-		primaryHostname: domain.hostname,
+		hostname: domain.hostname,
 	});
 	await db.insert(mailboxes).values({
 		id,

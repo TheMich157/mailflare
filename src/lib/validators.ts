@@ -2,7 +2,7 @@ import { z } from "zod";
 import { APP_PASSWORD_PROTOCOLS } from "@/lib/api/scopes";
 import { isPublicHttpsUrl, PUBLIC_HTTPS_URL_MESSAGE } from "@/lib/security/public-url";
 import { isValidHostname, normalizeHostname } from "@/lib/domains/utils";
-import { getEmailAddress, splitEmailAddressList } from "@/lib/email/address";
+import { containsControlCharacter, getEmailAddress, splitEmailAddressList } from "@/lib/email/address";
 import { normalizeRecipientLocalPart } from "@/lib/email/recipient-address";
 import { DEFAULT_FOLDER_COLOR, FOLDER_COLOR_VALUES } from "@/lib/folders/colors";
 import { MAX_FOLLOW_UP_DAYS } from "@/lib/follow-ups/follow-up-utils";
@@ -18,7 +18,12 @@ const recipientListSchema = z
 	.union([z.string().max(5000), z.array(z.string().trim().min(3).max(500)).max(50)])
 	.transform((value) => (Array.isArray(value) ? value : splitEmailAddressList(value)))
 	.refine((list) => list.length <= 50, "A message can have at most 50 recipients per field")
+	.refine((list) => list.every((entry) => !containsControlCharacter(entry)), "Recipient names cannot contain control characters")
 	.refine((list) => list.every((entry) => getEmailAddress(entry).includes("@")), "Enter valid email addresses");
+
+function headerSafe<T extends z.ZodString>(schema: T) {
+	return schema.refine((value) => !containsControlCharacter(value), { message: "Control characters are not allowed" });
+}
 
 const messageIdListSchema = z
 	.union([z.string().max(5000), z.array(z.string().max(998)).max(50)])
@@ -29,7 +34,7 @@ export const sendEmailSchema = z.object({
 	to: recipientListSchema.refine((list) => list.length > 0, "At least one recipient is required"),
 	cc: recipientListSchema.optional(),
 	bcc: recipientListSchema.optional(),
-	subject: z.string().min(1).max(500),
+	subject: headerSafe(z.string().min(1).max(500)),
 	inReplyTo: z.string().max(998).optional(),
 	references: messageIdListSchema.optional(),
 	threadId: z.string().max(998).optional(),
@@ -55,7 +60,7 @@ export const sendEmailSchema = z.object({
 export const registerSchema = z.object({
 	email: z.string().email(),
 	password: z.string().min(8),
-	name: z.string().min(1),
+	name: headerSafe(z.string().min(1)),
 });
 
 const hostnameField = z
@@ -157,6 +162,7 @@ export const stepUpActionSchema = z.enum([
 	"routing.forward",
 	"webhook.change",
 	"app_password.create",
+	"admin.app_password",
 ]);
 
 export const appPasswordCreateSchema = z.object({
@@ -248,12 +254,12 @@ export const mailboxSchema = z.object({
 	domainId: z.string().min(1),
 	ownerUserId: z.string().min(1).optional(),
 	localPart: z.string().min(1).max(64).regex(/^[a-zA-Z0-9._%+-]+$/),
-	displayName: z.string().optional(),
+	displayName: headerSafe(z.string()).optional(),
 	type: z.enum(["personal", "shared"]).optional(),
 });
 
 export const updateManagedAccountSchema = z.object({
-	name: z.string().trim().min(1).max(100),
+	name: headerSafe(z.string().trim().min(1).max(100)),
 	role: z.enum(["admin", "user"]),
 	disabled: z.boolean(),
 	canManageMailboxes: z.boolean(),
@@ -278,7 +284,7 @@ export const createAccountSchema = z.object({
 	domainId: z.string().min(1),
 	username: z.string().min(1).max(64).regex(/^[a-zA-Z0-9._%+-]+$/),
 	password: z.string().min(8),
-	name: z.string().trim().min(1).max(100).optional(),
+	name: headerSafe(z.string().trim().min(1).max(100)).optional(),
 	resetEmail: z.preprocess(
 		(value) => (typeof value === "string" ? value.trim() : value),
 		z.string().email().or(z.literal("")).optional().transform((value) => value || null),
@@ -324,14 +330,15 @@ export const createUserAccountSchema = z.object({
 	domainId: z.string().min(1),
 	password: z.string().min(8).max(128),
 	role: z.enum(["admin", "user"]).default("user"),
-	// Existing API/MCP clients retain the previous behavior when this is omitted.
-	useAllDomains: z.boolean().default(true),
+	// Omitted means scoped to the selected domain. The server still refuses
+	// `true` unless the account is an admin personal mailbox on an apex domain.
+	useAllDomains: z.boolean().default(false),
 	aliases: z.array(createMailboxAliasSchema).default([]),
 });
 
 export const updateAccountSchema = z.object({
 	email: z.string().email().optional(),
-	name: z.string().trim().min(1).max(100),
+	name: headerSafe(z.string().trim().min(1).max(100)),
 	disabled: z.boolean().optional(),
 	password: z.preprocess(
 		(value) => (typeof value === "string" ? value.trim() : value),
@@ -352,11 +359,11 @@ export const accountMailboxAccessSchema = z.object({
 export const accountMailboxSchema = z.object({
 	domainId: z.string().min(1),
 	localPart: z.string().min(1).max(64).regex(/^[a-zA-Z0-9._%+-]+$/),
-	displayName: z.string().trim().max(100).optional(),
+	displayName: headerSafe(z.string().trim().max(100)).optional(),
 });
 
 export const updateMailboxSchema = z.object({
-	displayName: z.string().max(100).nullable().optional(),
+	displayName: headerSafe(z.string().max(100)).nullable().optional(),
 	signature: z.string().max(20_000).nullable().optional(),
 	brandingEnabled: z.boolean().nullable().optional(),
 	logoUrl: z.string().max(2000).nullable().optional(),
@@ -374,7 +381,7 @@ export const updateMailboxSchema = z.object({
 	disclosureFooter: z.string().max(1000).nullable().optional(),
 	clearBranding: z.boolean().optional(),
 	autoReplyEnabled: z.boolean().optional(),
-	autoReplySubject: z.string().trim().max(200).optional(),
+	autoReplySubject: headerSafe(z.string().trim().max(200)).optional(),
 	autoReplyBody: z.string().max(10_000).optional(),
 	useAllDomains: z.boolean().optional(),
 });
@@ -395,7 +402,7 @@ const recoveryProofFields = {
 export const updateProfileSchema = z.object({
 	...recoveryProofFields,
 	// Optional so a recovery-email-only save leaves the name alone instead of writing back a stale one.
-	name: z.string().trim().min(1).max(100).optional(),
+	name: headerSafe(z.string().trim().min(1).max(100)).optional(),
 	resetEmail: z.preprocess(
 		(value) => (typeof value === "string" ? value.trim() : value),
 		z.string().email().or(z.literal("")).transform((value) => value || null),

@@ -52,6 +52,9 @@ pub mod search;
 pub mod sender_identities;
 mod server_rules;
 pub mod shared_mailboxes;
+#[cfg(test)]
+#[path = "generated_tls.rs"]
+pub(crate) mod generated_tls;
 mod sieve;
 pub mod signatures;
 pub mod smtp;

@@ -3,7 +3,6 @@ import { isReportAddressReserved } from "@/lib/deliverability/report-address";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { domains, mailboxAliases, mailboxes, users } from "@/db/schema";
-import { getApexPolicyError } from "@/lib/company/domain-policy";
 import { requireUser } from "@/lib/auth/cookies";
 import { getEnv } from "@/lib/cloudflare";
 import { deleteEmailRoutingRuleForAddress, ensureEmailRoutingRuleToWorker } from "@/lib/cloudflare-api";
@@ -12,6 +11,7 @@ import { newId } from "@/lib/ids";
 import { getMailboxDomainAddresses } from "@/lib/mailboxes/domain-addresses";
 import { getMailboxSettingsAccess } from "@/lib/mailboxes/settings-access";
 import { normalizeRecipientLocalPart } from "@/lib/email/recipient-address";
+import { getApexPolicyError, isOfficialHolder } from "@/lib/company/domain-policy";
 import { mailboxAliasBodySchema, updateMailboxAliasSchema } from "@/lib/validators";
 import type { MailboxRouteParams } from "../types";
 
@@ -111,16 +111,7 @@ export async function GET(request: Request, { params }: MailboxRouteParams) {
 			: Promise.resolve([]),
 	]);
 
-	const allowedDomains = availableDomains.filter(
-		(d) =>
-			!getApexPolicyError({
-				hostname: d.hostname,
-				isOfficialHolder: mailbox.ownerRole === "admin",
-				mailboxType: mailbox.type as "personal" | "shared",
-			}),
-	);
-
-	return NextResponse.json({ aliases, availableDomains: allowedDomains });
+	return NextResponse.json({ aliases, availableDomains });
 }
 
 export async function POST(request: Request, { params }: MailboxRouteParams) {
@@ -151,8 +142,8 @@ export async function POST(request: Request, { params }: MailboxRouteParams) {
 	if (!domain) return NextResponse.json({ error: "Domain not found" }, { status: 404 });
 	const apexPolicyError = getApexPolicyError({
 		hostname: domain.hostname,
-		isOfficialHolder: mailbox.ownerRole === "admin",
-		mailboxType: mailbox.type as "personal" | "shared",
+		isOfficialHolder: isOfficialHolder({ role: mailbox.ownerRole, mailboxType: mailbox.type }),
+		mailboxType: mailbox.type === "shared" ? "shared" : "personal",
 	});
 	if (apexPolicyError) return NextResponse.json({ error: apexPolicyError }, { status: 403 });
 

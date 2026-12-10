@@ -19,9 +19,11 @@ const patchSchema = z.object({
 
 export async function GET(request: Request) {
 	const env = getEnv();
-	await requireUser(env, request);
+	const user = await requireUser(env, request);
 	const q = new URL(request.url).searchParams.get("q") ?? "";
-	const entries = await listCompanyDirectory(env, q);
+	const entries = await listCompanyDirectory(env, q, {
+		includeDiscordIds: isPrimaryAdmin(user) || canManageUsers(user),
+	});
 	return NextResponse.json({ entries }, { headers: NO_STORE });
 }
 

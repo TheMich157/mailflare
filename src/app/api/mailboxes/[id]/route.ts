@@ -12,7 +12,7 @@ import { updateMailboxSchema } from "@/lib/validators";
 import type { MailboxRouteParams } from "./types";
 import { getMailboxUpdateValues, selectMailboxById } from "./utils";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
-import { canUseAllDomainsPolicy } from "@/lib/company/domain-policy";
+import { canUseAllDomainsPolicy, isOfficialHolder } from "@/lib/company/domain-policy";
 
 export async function GET(request: Request, { params }: MailboxRouteParams) {
 	const { id } = await params;
@@ -28,7 +28,8 @@ export async function GET(request: Request, { params }: MailboxRouteParams) {
 	if (!mailbox) {
 		return NextResponse.json({ error: "Mailbox not found" }, { status: 404 });
 	}
-	const { avatarKey, ownerName, ownerEmail, ownerRole: _ownerRole, ownerAvatarKey, ...mailboxDetails } = mailbox;
+	const { avatarKey, ownerName, ownerEmail, ownerRole, ownerAvatarKey, ...mailboxDetails } = mailbox;
+	void ownerRole;
 	const identity = tracksAccountIdentity(mailbox, ownerEmail);
 
 	return NextResponse.json({
@@ -79,8 +80,8 @@ export async function PATCH(request: Request, { params }: MailboxRouteParams) {
 	}
 	if (parsed.data.useAllDomains === true) {
 		if (!canUseAllDomainsPolicy({
-			isOfficialHolder: existing.ownerRole === "admin",
-			mailboxType: existing.type as "personal" | "shared",
+			isOfficialHolder: isOfficialHolder({ role: existing.ownerRole, mailboxType: existing.type }),
+			mailboxType: existing.type === "shared" ? "shared" : "personal",
 			primaryHostname: existing.hostname,
 		})) {
 			return NextResponse.json(
@@ -111,7 +112,8 @@ export async function PATCH(request: Request, { params }: MailboxRouteParams) {
 	}
 
 	const [mailbox] = await selectMailboxById(db, id);
-	const { avatarKey, ownerName, ownerEmail, ownerRole: _updatedOwnerRole, ownerAvatarKey, ...mailboxDetails } = mailbox!;
+	const { avatarKey, ownerName, ownerEmail, ownerRole, ownerAvatarKey, ...mailboxDetails } = mailbox!;
+	void ownerRole;
 	const identity = tracksAccountIdentity(mailbox!, ownerEmail);
 
 	return NextResponse.json({

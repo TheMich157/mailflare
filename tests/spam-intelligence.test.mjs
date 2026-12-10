@@ -43,6 +43,7 @@ test("SES verdicts drive authentication signals and outrank headers in the messa
 	assert.deepEqual(ids(signals), ["dkim_failed", "dmarc_failed", "provider_spam_verdict", "spf_passed"]);
 	assert.deepEqual(ids(spam.analyzeAuthentication({ "authentication-results": "attacker.example; dmarc=pass" })), []);
 	assert.deepEqual(ids(spam.analyzeAuthentication(forged, { spf: undefined })), ["dkim_passed", "dmarc_passed", "spf_passed"]);
+	assert.deepEqual(ids(spam.analyzeAuthentication(forged, { spf: "none", dkim: "none", dmarc: "none" })), []);
 });
 
 test("the SES notification carries its verdicts and keeps the topmost of repeated headers", () => {
@@ -60,28 +61,22 @@ test("the SES notification carries its verdicts and keeps the topmost of repeate
 	assert.deepEqual(notification.verdicts, { spf: "PASS", dkim: "GRAY", dmarc: "FAIL", spam: "PASS", virus: "PASS" });
 });
 
-test("only the leading SES header block is trusted for verdicts and the connecting IP", () => {
+test("a forged SES receipt in the raw message is not a verdict", () => {
 	const raw = (head) => encoder.encode(`${head}\r\nSubject: hi\r\n\r\nbody`).buffer;
-	const trace = spam.readSesTrace(raw([
+	const forged = spam.readSesTrace(raw([
 		"Return-Path: <a@example.com>",
 		"Received: from mail.example.com (mail.example.com [203.0.113.9])",
 		"\tby inbound-smtp.eu-west-1.amazonaws.com with SMTP id x; Fri, 23 Oct 2026 10:00:00 +0000 (UTC)",
 		"X-SES-Spam-Verdict: FAIL",
 		"X-SES-Virus-Verdict: PASS",
 		"Received-SPF: pass",
-		"Authentication-Results: amazonses.com; spf=pass smtp.mailfrom=example.com; dkim=fail header.i=@example.com; dmarc=fail header.from=example.com;",
+		"Authentication-Results: amazonses.com; spf=pass smtp.mailfrom=example.com; dkim=fail header.i=@example.com; dmarc=pass header.from=example.com;",
 		"X-SES-RECEIPT: abc",
 		"From: a@example.com",
-		"X-SES-Spam-Verdict: PASS",
-		"Authentication-Results: amazonses.com; dmarc=pass",
 	].join("\r\n")));
-	assert.equal(trace.senderIp, "203.0.113.9");
-	assert.deepEqual(trace.verdicts, { spf: "PASS", dkim: "FAIL", dmarc: "FAIL", spam: "FAIL", virus: "PASS" });
-
-	const noReceipt = spam.readSesTrace(raw("Authentication-Results: amazonses.com; dmarc=pass\r\nX-SES-Spam-Verdict: PASS"));
-	assert.deepEqual(noReceipt, {});
-	const afterOther = spam.readSesTrace(raw("From: a@example.com\r\nX-SES-RECEIPT: abc\r\nAuthentication-Results: amazonses.com; dmarc=pass"));
-	assert.deepEqual(afterOther, {});
+	assert.deepEqual(forged, {});
+	assert.deepEqual(spam.readSesTrace(raw("Authentication-Results: amazonses.com; dmarc=pass\r\nX-SES-Spam-Verdict: PASS")), {});
+	assert.deepEqual(spam.readSesTrace(raw("From: a@example.com\r\nX-SES-RECEIPT: abc\r\nAuthentication-Results: amazonses.com; dmarc=pass")), {});
 });
 
 test("the sending IP comes from the topmost Received hop and skips private addresses", () => {

@@ -8,14 +8,17 @@ import { authenticateAdminApiKey, canManageAdminAccounts } from "@/lib/api/admin
 import { isPrimaryAdmin } from "@/lib/auth/admin";
 import { createUserAccountSchema } from "@/lib/validators";
 import { createAccountResponse } from "@/app/api/accounts/create";
-import { mintClientAppPasswordForUser } from "@/lib/company/app-password";
+import { getSessionTokenFromRequestHeaders } from "@/lib/auth/session";
+import { consumeStepUpGrant } from "@/lib/auth/webauthn/grants";
+import { mintManagedAppPassword, type MintedClientCredential } from "@/lib/company/app-password";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
 const companyAccountCreateSchema = createUserAccountSchema.extend({
 	name: z.string().trim().min(1).max(100).optional(),
-	createAppPassword: z.boolean().default(true),
+	createAppPassword: z.boolean().default(false),
 	appPasswordLabel: z.string().trim().min(1).max(80).default("Flectar Mail"),
+	stepUpToken: z.string().min(8).max(200).optional(),
 });
 
 /**
@@ -48,9 +51,19 @@ export async function POST(request: Request) {
 		body.account.name = parsed.data.name;
 	}
 
-	const jmap = parsed.data.createAppPassword
-		? await mintClientAppPasswordForUser(env, new URL(request.url).origin, body.account, parsed.data.appPasswordLabel)
-		: null;
+	let jmap: MintedClientCredential | null = null;
+	if (parsed.data.createAppPassword && body.account.role !== "admin" && parsed.data.stepUpToken) {
+		const sessionToken = getSessionTokenFromRequestHeaders(request);
+		if (sessionToken && await consumeStepUpGrant(env, {
+			token: parsed.data.stepUpToken,
+			userId: auth.userId,
+			sessionToken,
+			action: "admin.app_password",
+			targetUserId: body.account.id,
+		})) {
+			jmap = await mintManagedAppPassword(env, new URL(request.url).origin, auth.userId, body.account, parsed.data.appPasswordLabel);
+		}
+	}
 
 	return NextResponse.json({ account: body.account, jmap }, { status: 201, headers: NO_STORE });
 }

@@ -180,6 +180,30 @@ export function inventedLinks(reply: string, allowedText: string): string[] {
 	return [...found].filter((url) => !allowed.has(url));
 }
 
+function normalizedBlock(value: string): string {
+	return value.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/**
+ * True when the reply reproduces a large stretch of the knowledge text.
+ * A short sentence taken from it is still an answer; pasting the block is not.
+ */
+export function echoesKnowledge(reply: string, knowledge: string): boolean {
+	const text = normalizedBlock(reply);
+	const lines = knowledge.split(/\n+/).map(normalizedBlock).filter((line) => line.length >= 40);
+	if (lines.length >= 2) {
+		const hits = lines.filter((line) => text.includes(line));
+		if (hits.length >= 2 && hits.length * 2 >= lines.length) return true;
+	}
+	const known = normalizedBlock(knowledge);
+	if (known.length < 160) return known.length >= 80 && text.includes(known);
+	const window = 180;
+	for (let index = 0; index + window <= known.length; index += 40) {
+		if (text.includes(known.slice(index, index + window))) return true;
+	}
+	return false;
+}
+
 /**
  * Keeps a basic reply only when every link and email address already appears in the knowledge text.
  * The disclosure footer is added here, not by the model.
@@ -191,6 +215,7 @@ export function finalizeAutoReply(reply: string, knowledge: string, footer = "")
 	const known = knowledge.toLowerCase();
 	const emails = text.match(EMAIL_PATTERN) ?? [];
 	if (emails.some((email) => !known.includes(email.toLowerCase()))) return { action: "escalate", reason: "invented-address" };
+	if (echoesKnowledge(text, knowledge)) return { action: "escalate", reason: "knowledge-echo" };
 	const line = footer.trim() || DEFAULT_AUTO_SEND_FOOTER;
 	const withFooter = text.includes(line) ? text : `${text}\n\n-- \n${line}`;
 	return { action: "send", reply: withFooter };

@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { Branding } from "@/lib/branding/types";
 import type { BrandingContextValue } from "./branding-provider-types";
+import { PRODUCT_NAME, STOCK_APP_NAME } from "@/lib/branding/product-name";
 import { DEFAULT_BRANDING, fetchBranding } from "./branding-provider-utils";
 
 const BrandingContext = createContext<BrandingContextValue | null>(null);
@@ -14,7 +15,7 @@ export function BrandingProvider({ children, initialBranding }: { children: Reac
 	function applyBranding(nextBranding: Branding) {
 		setBranding(nextBranding);
 		setIconVersion(Date.now());
-		if (document.title === "Mailflare" || document.title === branding.appName) {
+		if (document.title === STOCK_APP_NAME || document.title === PRODUCT_NAME || document.title === branding.appName) {
 			document.title = nextBranding.appName;
 		}
 	}

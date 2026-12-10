@@ -10,6 +10,7 @@ import { domains } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { verifySmtpAuthentication } from "./smtp-auth";
 import type { Mailer } from "./mailer";
+import { plainSmtpWarning } from "./production";
 
 const MAX_CLIENTS = 100;
 const MAX_CONNECTIONS_PER_IP = 10;
@@ -28,10 +29,12 @@ const UNTRUSTED_HEADERS = ["authentication-results", "received-spf", "arc-authen
 export function startSmtpListener(
 	env: CloudflareEnv,
 	mailer: Mailer,
-	options: { port: number; host?: string; maxSize: number; hostname?: string; tls: { keyPath: string; certPath: string } | null },
+	options: { port: number; host?: string; maxSize: number; hostname?: string; tls: { keyPath: string; certPath: string } | null; onBound?: () => void },
 ) {
 	// STARTTLS is only offered with a real certificate; smtp-server's built-in
 	// one has a public private key, and advertising it would mislead senders.
+	const plain = plainSmtpWarning(Boolean(options.tls));
+	if (plain) console.warn(plain);
 	const connectionsByIp = new Map<string, number>();
 	// Only sessions that were admitted are counted, so rejected ones cannot decrement on close.
 	const admittedSessions = new Set<string>();
@@ -147,6 +150,7 @@ export function startSmtpListener(
 	server.on("error", (error) => console.error("SMTP listener error", error));
 	server.listen(options.port, options.host ?? "0.0.0.0", () => {
 		console.log(`SMTP inbound listening on ${options.host ?? "0.0.0.0"}:${options.port}`);
+		options.onBound?.();
 	});
 	return server;
 }

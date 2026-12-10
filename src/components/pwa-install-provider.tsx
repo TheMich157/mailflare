@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { Download } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -25,26 +25,38 @@ const PwaInstallContext = createContext<PwaInstallContextValue>({
 	promptInstall: async () => "manual",
 });
 
+function readInstalledDisplayMode(): boolean {
+	return window.matchMedia("(display-mode: standalone)").matches
+		|| window.matchMedia("(display-mode: window-controls-overlay)").matches
+		|| (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
+function subscribeInstalledDisplayMode(onChange: () => void): () => void {
+	const queries = [
+		window.matchMedia("(display-mode: standalone)"),
+		window.matchMedia("(display-mode: window-controls-overlay)"),
+	];
+	for (const query of queries) query.addEventListener("change", onChange);
+	return () => {
+		for (const query of queries) query.removeEventListener("change", onChange);
+	};
+}
+
 export function PwaInstallProvider({ children }: { children: React.ReactNode }) {
 	const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-	const [isInstalled, setIsInstalled] = useState(false);
+	const [installedEvent, setInstalledEvent] = useState(false);
 	const [installing, setInstalling] = useState(false);
+	const displayInstalled = useSyncExternalStore(subscribeInstalledDisplayMode, readInstalledDisplayMode, () => false);
+	const isInstalled = displayInstalled || installedEvent;
 
 	useEffect(() => {
-		if (typeof window === "undefined") return;
-		const standalone =
-			window.matchMedia("(display-mode: standalone)").matches ||
-			window.matchMedia("(display-mode: window-controls-overlay)").matches ||
-			(window.navigator as Navigator & { standalone?: boolean }).standalone === true;
-		setIsInstalled(standalone);
-
 		function onBeforeInstallPrompt(event: Event) {
 			event.preventDefault();
 			setDeferredPrompt(event as BeforeInstallPromptEvent);
 		}
 		function onAppInstalled() {
 			setDeferredPrompt(null);
-			setIsInstalled(true);
+			setInstalledEvent(true);
 		}
 
 		window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
@@ -63,7 +75,7 @@ export function PwaInstallProvider({ children }: { children: React.ReactNode }) 
 			const choice = await deferredPrompt.userChoice;
 			if (choice.outcome === "accepted") {
 				setDeferredPrompt(null);
-				setIsInstalled(true);
+				setInstalledEvent(true);
 			}
 			return choice.outcome;
 		} finally {

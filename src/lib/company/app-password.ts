@@ -3,6 +3,7 @@ import { getDb } from "@/db";
 import { apiKeys, mailboxes, mailboxAccess, mcpKeyMailboxes } from "@/db/schema";
 import { generateAppPassword, scopesToJson } from "@/lib/api-keys";
 import { availableAppPasswordProtocols } from "@/lib/auth/app-passwords";
+import { createAuditLog } from "@/lib/mailboxes/audit";
 import { newId } from "@/lib/ids";
 
 export type MintedClientCredential = {
@@ -61,4 +62,27 @@ export async function mintClientAppPasswordForUser(
 		protocols,
 		mailboxIds,
 	};
+}
+
+/**
+ * Mints a client key and records who asked for it. The plaintext password is
+ * returned once and is not stored. Callers must already have checked that the
+ * actor may manage this account and, for a browser session, consumed a
+ * step-up grant bound to `user.id`.
+ */
+export async function mintManagedAppPassword(
+	env: CloudflareEnv,
+	requestOrigin: string,
+	actorUserId: string,
+	user: { id: string; email: string },
+	label = "Flectar Mail",
+): Promise<MintedClientCredential> {
+	const minted = await mintClientAppPasswordForUser(env, requestOrigin, user, label);
+	await createAuditLog(env, {
+		actorUserId,
+		targetUserId: user.id,
+		action: "auth.app_password_created",
+		metadata: { keyId: minted.id, label: minted.name },
+	});
+	return minted;
 }

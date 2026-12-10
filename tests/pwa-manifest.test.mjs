@@ -19,6 +19,7 @@ async function loadManifest() {
 		platform: "node",
 		outfile,
 		logLevel: "silent",
+		alias: { "cloudflare:workers": join(root, "server/runtime/cloudflare-workers.ts") },
 	});
 	return (await import(outfile)).default();
 }

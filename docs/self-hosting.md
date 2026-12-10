@@ -60,8 +60,10 @@ failed migration stops the start (the container exits with an error in
 image after one has been applied, pin an older `sha-` tag and restore the
 volume or backup taken in step 1.
 
-Turnstile is not in the prebuilt image: its site key is fixed at build time.
-To use it, build from source with
+Turnstile is off unless both halves are configured. With neither the site key
+nor `TURNSTILE_SECRET_KEY` set, login and registration work and the process
+logs a warning at startup. A site key without the secret refuses those
+requests. The site key is fixed at build time: build from source with
 `docker build --build-arg NEXT_PUBLIC_TURNSTILE_SITE_KEY=<key> .` (or set the
 arg under `build:` in `docker-compose.yml`) and set `TURNSTILE_SECRET_KEY`.
 
@@ -93,9 +95,11 @@ DMARC records to create. Domain routing rules work as on Cloudflare: reject
 rules answer the sender with a 550 during delivery, forward rules relay the
 message through your outbound SMTP.
 
-Optional: `SMTP_TLS_KEY` and `SMTP_TLS_CERT` (paths inside the container)
-enable STARTTLS with your own certificate. Without them STARTTLS is not
-offered, which is safe but means transport encryption depends on the sender.
+`SMTP_TLS_KEY` and `SMTP_TLS_CERT` (paths inside the container) enable
+STARTTLS with your own certificate. Without them the listener does not offer
+STARTTLS, and a production process logs a warning: mail from the internet can
+be read on the path to the server. Mount a certificate and a private key and
+set both variables before accepting mail on the public internet.
 
 **Cloudflare Email Routing relay.** Keep MX on Cloudflare and deploy the
 Worker in `deploy/cloudflare-email-relay`. It posts each message to
@@ -108,8 +112,10 @@ on the reject or forward decision the server returns. Set
 **Any SMTP relay.** `SMTP_URL=smtps://user:pass@host:465` (or `smtp://`
 with STARTTLS). Works with your hosting provider's relay, Amazon SES,
 Postmark, Mailgun, or a Postfix you run. Set
-`SMTP_TLS_REJECT_UNAUTHORIZED=false` only for a relay with a self-signed
-certificate on a private network.
+`SMTP_TLS_REJECT_UNAUTHORIZED=false` trusts a self-signed relay during local
+development. A production process, including Railway, ignores that setting
+and always verifies the relay certificate. Add the private CA to the
+container trust store instead of turning verification off.
 
 **Cloudflare Email Sending.** `CF_ACCOUNT_ID` plus a `CF_TOKEN` with Email
 Sending: Edit. The domain must be a Cloudflare zone with Email Sending set
@@ -144,9 +150,9 @@ and the DNS page shows what to set by hand.
 | `SMTP_INBOUND_PORT` | `25` | Inbound SMTP; `0` disables |
 | `MAIL_HOSTNAME` | `mail.<domain>` | Host the MX record points at; SMTP banner |
 | `SMTP_MAX_SIZE` | 36 MiB | Largest raw inbound message; allows for encoding overhead on up to 25 MB of attachments. Oversized mail receives an SMTP rejection, which the sender's mail provider can report as a delivery failure. |
-| `SMTP_TLS_KEY`, `SMTP_TLS_CERT` | unset | STARTTLS certificate for the listener |
+| `SMTP_TLS_KEY`, `SMTP_TLS_CERT` | unset | STARTTLS certificate for the listener. Production logs a warning while both are unset |
 | `SMTP_URL` | unset | Outbound relay |
-| `SMTP_TLS_REJECT_UNAUTHORIZED` | `true` | Trust self-signed relay certificates when `false` |
+| `SMTP_TLS_REJECT_UNAUTHORIZED` | `true` | In development, `false` trusts a self-signed relay. Ignored when `NODE_ENV` is `production` or any `RAILWAY_*` service variable is set |
 | `CF_EMAIL_WORKER_NAME` | `mailflare` | Worker name that Email Routing rules created through the Cloudflare API target. If you change it on an install whose rules already target `mailflare`, recreate those rules; the old ones are no longer recognised |
 | `CF_ACCOUNT_ID`, `CF_TOKEN` | unset | Cloudflare Email Sending, and zone management if the token allows |
 | `B2_KEY_ID`, `B2_APPLICATION_KEY`, `B2_BUCKET`, `B2_ENDPOINT` | unset | Store blobs in Backblaze B2 (all four required) instead of files under `/data/blobs`; see [Deployment](deployment.md#object-storage-r2-or-backblaze-b2) |
@@ -158,7 +164,7 @@ and the DNS page shows what to set by hand.
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` | unset | Amazon SES credentials, used when none are saved in the app |
 | `INBOUND_WEBHOOK_SECRET` | unset | Enables `/api/inbound` for the relay Worker |
 | `INBOUND_REQUIRE_SIGNED_HEADERS` | unset | Set to `1` once the relay Worker is updated: refuses relays that do not sign the header map with a timestamp (older relays stay accepted without it, and their requests can be replayed) |
-| `TURNSTILE_SECRET_KEY` | unset | Bot protection on login and reset forms (`NEXT_PUBLIC_TURNSTILE_SITE_KEY` at build time) |
+| `TURNSTILE_SECRET_KEY` | unset | Bot protection. Unset together with the site key leaves login open. Set it when the image was built with `NEXT_PUBLIC_TURNSTILE_SITE_KEY`; a site key without this secret refuses login |
 | `VAPID_PUBLIC_KEY` | unset | Public Web Push application-server key |
 | `VAPID_PRIVATE_KEY` | unset | Secret Web Push application-server key |
 | `VAPID_SUBJECT` | unset | Web Push contact URI (`mailto:` or HTTPS) |
@@ -195,5 +201,17 @@ npm run build:node
 MAILFLARE_RUNTIME=node NODE_ENV=production DATA_DIR=./data node dist/server.mjs
 ```
 
-Port 25 needs root or a capability (`setcap cap_net_bind_service=+ep`); use
-`SMTP_INBOUND_PORT=2525` behind a port forward otherwise.
+Port 25 needs root or `CAP_NET_BIND_SERVICE`. The image runs as `node`. If it
+is started as root and `SMTP_INBOUND_PORT` is `0` or `1024` or higher,
+`docker/entrypoint.sh` gives `/data` to `node` and re-executes as that user.
+A privileged port stays root and the process logs how to leave root.
+
+On Railway the service sets `RAILWAY_RUN_UID=0`, which is what binds port 25,
+and the Railway UI cannot add `CAP_NET_BIND_SERVICE`. To run as `node`: set
+`SMTP_INBOUND_PORT=2525`, remove `RAILWAY_RUN_UID` (or set it to `1000`), and
+accept public port 25 on a relay that forwards to 2525. The first start on
+the high port changes `/data` to the `node` user. Leaving port 25 on Railway
+means the process keeps running as root.
+
+On a VPS, `docker run --user node --cap-add NET_BIND_SERVICE` binds port 25
+without root. Otherwise use `SMTP_INBOUND_PORT=2525` behind a port forward.

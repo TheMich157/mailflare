@@ -9,8 +9,13 @@ use tokio::{
     net::TcpListener,
 };
 
-const CERT: &str = include_str!("../../tests/fixtures/tls/server.pem");
-const KEY: &str = include_str!("../../tests/fixtures/tls/server-key.pem");
+fn cert_pem() -> &'static str {
+    crate::generated_tls::localhost().cert.as_str()
+}
+
+fn key_pem() -> &'static str {
+    crate::generated_tls::localhost().key.as_str()
+}
 
 /// A server whose INBOX keeps `permanent` and records each STORE.
 async fn server(
@@ -28,8 +33,8 @@ async fn server(
         .unwrap()
         .with_no_client_auth()
         .with_single_cert(
-            vec![CertificateDer::from_pem_slice(CERT.as_bytes()).unwrap()],
-            PrivateKeyDer::from_pem_slice(KEY.as_bytes()).unwrap(),
+            vec![CertificateDer::from_pem_slice(cert_pem().as_bytes()).unwrap()],
+            PrivateKeyDer::from_pem_slice(key_pem().as_bytes()).unwrap(),
         )
         .unwrap();
         let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(tls));
@@ -111,7 +116,7 @@ async fn connect(port: u16) -> Session {
             password: "password".into(),
         },
         &MailConnectionSettings {
-            trusted_certificate_pem: CERT.into(),
+            trusted_certificate_pem: cert_pem().into(),
             ..MailConnectionSettings::new(ConnectionSecurity::Tls, ConnectionSecurity::Tls)
         },
     )

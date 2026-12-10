@@ -198,7 +198,7 @@ function MessageListRowActionsComponent({ message, folder = "inbox", folderId, o
 					</MessageActionMenu>
 				</div>
 			) : (
-				<div className="pointer-events-none absolute right-6 top-1/2 z-10 flex -translate-y-1/2 items-center gap-1 bg-[#f2f6fc] pl-3 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
+				<div className="pointer-events-none absolute right-4 top-1/2 z-10 flex -translate-y-1/2 items-center gap-1 bg-neutral-100 pl-3 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 md:right-6">
 					{message.hasUnsubscribe && (
 						<MessageUnsubscribeButton key={message.id} messageId={message.id} variant="row" />
 					)}

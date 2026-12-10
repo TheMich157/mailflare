@@ -48,17 +48,17 @@ async function fixture(t, plan = "team") {
 		(id, email, password_hash, name, role, is_primary_admin, can_manage_users, can_manage_mailboxes, created_by_user_id, deleted_at, created_at)
 		VALUES (?, ?, 'hash', ?, ?, ?, ?, ?, ?, ?, 1)`);
 	for (const row of [
-		["primary", "owner@one.test", "Owner", "admin", 1, 0, 0, null, null],
-		["manager", "manager@one.test", "Manager", "admin", 0, 1, 0, "primary", null],
-		["mailbox-admin", "limited@one.test", "Limited", "admin", 0, 0, 1, "primary", null],
+		["primary", "owner@staff.one.test", "Owner", "admin", 1, 0, 0, null, null],
+		["manager", "manager@staff.one.test", "Manager", "admin", 0, 1, 0, "primary", null],
+		["mailbox-admin", "limited@staff.one.test", "Limited", "admin", 0, 0, 1, "primary", null],
 		["other-admin", "other@two.test", "Other admin", "admin", 0, 0, 0, "primary", null],
-		["sam", "sam@one.test", "Sam", "user", 0, 0, 1, "manager", null],
+		["sam", "sam@staff.one.test", "Sam", "user", 0, 0, 1, "manager", null],
 		["remote", "remote@two.test", "Remote", "user", 0, 0, 0, "other-admin", null],
-		["deleted", "deleted@one.test", "Deleted", "user", 0, 0, 0, "primary", 1],
+		["deleted", "deleted@staff.one.test", "Deleted", "user", 0, 0, 0, "primary", 1],
 	]) addUser.run(...row);
 	sql.exec(`
 		INSERT INTO domains (id, user_id, hostname, zone_id, status, created_at) VALUES
-			('one', 'primary', 'one.test', 'zone-one', 'active', 1),
+			('one', 'primary', 'staff.one.test', 'zone-one', 'active', 1),
 			('two', 'other-admin', 'two.test', 'zone-two', 'active', 1);
 		INSERT INTO mailboxes (id, user_id, domain_id, local_part, display_name, type, use_all_domains, disabled, created_at) VALUES
 			('m-owner', 'primary', 'one', 'owner', 'Owner', 'personal', 0, 0, 1),
@@ -108,7 +108,7 @@ async function fixture(t, plan = "team") {
 		return Response.json({ success: true, result: rule });
 	});
 	const request = (actor, path, method = "GET", body) => new Request(`https://mail.test${path}`, {
-		method, headers: { Authorization: `Bearer ${sessions.get(actor)}`, Origin: "https://mail.test", ...(body instanceof FormData ? {} : { "Content-Type": "application/json" }) },
+		method, headers: { Cookie: `ep_session=${sessions.get(actor)}`, Origin: "https://mail.test", ...(body instanceof FormData ? {} : { "Content-Type": "application/json" }) },
 		...(body === undefined ? {} : { body: body instanceof FormData ? body : JSON.stringify(body) }),
 	});
 	const read = (actor, id) => detail.GET(request(actor, `/api/mailboxes/${id}`), context(id));
@@ -129,14 +129,13 @@ test("primary admin can open indirectly created accounts and edit their primary 
 	assert.equal(mailbox.isPrimary, true);
 	assert.equal(mailbox.permission, null);
 	assert.equal("ownerEmail" in mailbox, false);
-	const saved = await f.patch("primary", "m-sam", { displayName: "Sam Updated", signature: "Thanks", useAllDomains: true });
+	const saved = await f.patch("primary", "m-sam", { displayName: "Sam Updated", signature: "Thanks" });
 	assert.equal(saved.status, 200);
 	assert.equal((await saved.json()).mailbox.displayName, "Sam Updated");
 	assert.deepEqual({ ...f.sql.prepare("SELECT name, avatar_key FROM users WHERE id='sam'").get() }, { name: "Sam Updated", avatar_key: "avatars/sam" });
 	assert.equal(f.sql.prepare("SELECT signature FROM mailboxes WHERE id='m-sam'").get().signature, "Thanks");
 	assert.equal(f.sql.prepare("SELECT display_name FROM mailboxes WHERE id='m-sales'").get().display_name, "Sales");
 	assert.equal(f.sql.prepare("SELECT name FROM users WHERE id='primary'").get().name, "Owner");
-	assert.ok(f.calls.some(call => call.method === "POST"));
 });
 
 test("secondary mailbox name and avatar remain independent of the account", async t => {
@@ -277,6 +276,22 @@ test("configuration access does not grant message access, sending rights or shar
 	assert.equal(mailbox.permission, null);
 	assert.equal(mailbox.displayName, "Managed Team");
 	assert.equal(await getMailboxAccessLevel(f.db, { id: "primary", role: "admin" }, "m-other-shared"), null);
+});
+
+test("useAllDomains and apex aliases stay with official holders", async (t) => {
+	const f = await fixture(t);
+	assert.equal((await f.patch("primary", "m-sam", { useAllDomains: true })).status, 403);
+	assert.equal(f.sql.prepare("SELECT use_all_domains AS flag FROM mailboxes WHERE id='m-sam'").get().flag, 0);
+	f.sql.exec("INSERT INTO domains (id, user_id, hostname, zone_id, status, created_at) VALUES ('apex', 'primary', 'one.test', 'zone-apex', 'active', 1)");
+	f.sql.exec("UPDATE mailboxes SET domain_id='apex' WHERE id='m-owner'");
+	const enabled = await f.patch("primary", "m-owner", { useAllDomains: true });
+	assert.equal(enabled.status, 200, await enabled.clone().text());
+	assert.equal(f.sql.prepare("SELECT use_all_domains AS flag FROM mailboxes WHERE id='m-owner'").get().flag, 1);
+	assert.ok(f.calls.some((call) => call.method === "POST"));
+	const staffAlias = await aliases.POST(f.request("primary", "/api/mailboxes/m-sam/aliases", "POST", { localPart: "billing", domainId: "apex" }), context("m-sam"));
+	assert.equal(staffAlias.status, 403);
+	const holderAlias = await aliases.POST(f.request("primary", "/api/mailboxes/m-owner/aliases", "POST", { localPart: "desk", domainId: "apex" }), context("m-owner"));
+	assert.equal(holderAlias.status, 200, await holderAlias.clone().text());
 });
 
 test("reviewer candidates are the owner plus enabled users with send permission on a shared mailbox", async (t) => {

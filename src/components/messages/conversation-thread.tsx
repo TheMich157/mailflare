@@ -8,7 +8,7 @@ import { QuotedEmailToggle } from "@/components/messages/quoted-email-toggle";
 import { runSingleMessageAction } from "@/components/message-actions/utils";
 import { EmailHtmlRenderer } from "./email-html-renderer";
 import { useRemoteContent } from "./use-remote-content";
-import { isTrustedCompanyMessage } from "./use-remote-content-utils";
+import { isTrustedCompanyMessage, trustedDmarcPassed } from "./use-remote-content-utils";
 import { getMessageBodyDisplay, resolveInlineAttachmentUrls } from "@/app/(dashboard)/inbox/[messageId]/utils";
 
 import { useLanguage } from "@/components/language-provider";
@@ -161,10 +161,9 @@ export function ConversationMessageCard({
 	const autoAllowRemote =
 		remote.autoAllow ||
 		isTrustedCompanyMessage({
-			sender: senderEmail,
-			ownAddresses,
 			outbound,
 			spam: message.status === "spam",
+			dmarcPassed: trustedDmarcPassed(message.spamSignals),
 		});
 	const recipients = getConversationRecipients(message, showFullRecipientAddresses ? "full" : "address");
 	// const href = `${getMessageBackHref(message.direction, message.status)}/${message.id}`;

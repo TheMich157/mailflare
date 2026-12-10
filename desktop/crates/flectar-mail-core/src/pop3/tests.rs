@@ -4,8 +4,13 @@ use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 
-const CERT: &str = include_str!("../../tests/fixtures/tls/server.pem");
-const KEY: &str = include_str!("../../tests/fixtures/tls/server-key.pem");
+fn cert_pem() -> &'static str {
+    crate::generated_tls::localhost().cert.as_str()
+}
+
+fn key_pem() -> &'static str {
+    crate::generated_tls::localhost().key.as_str()
+}
 
 /// One exchange of a scripted server.
 enum Step {
@@ -45,8 +50,8 @@ fn acceptor() -> tokio_rustls::TlsAcceptor {
     .unwrap()
     .with_no_client_auth()
     .with_single_cert(
-        vec![CertificateDer::from_pem_slice(CERT.as_bytes()).unwrap()],
-        PrivateKeyDer::from_pem_slice(KEY.as_bytes()).unwrap(),
+        vec![CertificateDer::from_pem_slice(cert_pem().as_bytes()).unwrap()],
+        PrivateKeyDer::from_pem_slice(key_pem().as_bytes()).unwrap(),
     )
     .unwrap();
     tokio_rustls::TlsAcceptor::from(Arc::new(config))
@@ -126,7 +131,7 @@ fn server_at(port: u16, security: ConnectionSecurity) -> Server<'static> {
         host: "127.0.0.1",
         port,
         security,
-        trusted_certificate_pem: CERT,
+        trusted_certificate_pem: cert_pem(),
         login: crate::models::LoginMethod::Automatic,
         timeout: crate::net::timeouts::STANDARD,
     }

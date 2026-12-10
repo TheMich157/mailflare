@@ -1,7 +1,8 @@
 import type { Branding } from "@/lib/branding/types";
+import { PRODUCT_NAME } from "@/lib/branding/product-name";
 
 export const DEFAULT_BRANDING: Branding = {
-	appName: "Mailflare",
+	appName: PRODUCT_NAME,
 	hasCustomIcon: false,
 	canCustomizeBranding: true,
 	shareSiteName: "ClipSync Cloud",

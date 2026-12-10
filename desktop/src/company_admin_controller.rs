@@ -227,10 +227,14 @@ pub(super) fn register(
                             }
                             if let Some(jmap) = resp.jmap {
                                 apply_minted(&app, &jmap);
+                                a.set_status(
+                                    format!("Created {} and minted Flectar JMAP key.", resp.account.email).into(),
+                                );
+                            } else {
+                                a.set_status(
+                                    format!("Created {}. Mint the Flectar key in the web admin after confirming it is you.", resp.account.email).into(),
+                                );
                             }
-                            a.set_status(
-                                format!("Created {} and minted Flectar JMAP key.", resp.account.email).into(),
-                            );
                             a.set_status_is_error(false);
                         }
                         Err(err) => {

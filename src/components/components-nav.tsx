@@ -40,12 +40,12 @@ export function NavItem({ link, iconClassName, labelClassName, wrap }: Props) {
   if (!Icon) return null;
   const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
   const classes = cn(
-    "flex h-9 items-center gap-3 rounded-r-full text-sm text-neutral-700 transition-colors max-md:min-h-11 max-md:text-base",
-    minimal && "relative mx-auto w-10 justify-center rounded-full px-0",
-    active ? "bg-blue-100 text-blue-900 font-semibold" : "hover:bg-neutral-200/60",
-    dragOver && "bg-blue-50 text-blue-900 ring-1 ring-blue-200",
-    link.primary &&
-    "mb-3 h-12 w-fit rounded-2xl bg-blue-100 px-5 text-blue-950 shadow-sm hover:bg-blue-200",
+    "app-nav-item flex h-9 items-center gap-3 rounded-xl px-3 text-sm transition-colors max-md:min-h-11 max-md:text-base",
+    !minimal && "mx-2",
+    minimal && "relative mx-auto w-10 justify-center px-0",
+    active && "app-nav-item-active font-semibold",
+    dragOver && "app-nav-item-drop",
+    link.primary && "app-nav-compose mb-2 h-12 w-fit rounded-2xl px-5 shadow-sm",
     link.count && "font-semibold",
     link.primary && minimal && "h-11 w-11 rounded-2xl px-0",
     wrap && !minimal && "h-auto min-h-9 items-start py-2",
@@ -73,7 +73,7 @@ export function NavItem({ link, iconClassName, labelClassName, wrap }: Props) {
       <button
         type="button"
         onClick={() => openComposer()}
-        className={cn(!minimal && "ml-3", classes)}
+        className={classes}
         aria-label={minimal ? link.label : undefined}
         {...dropProps}
       >
@@ -85,7 +85,7 @@ export function NavItem({ link, iconClassName, labelClassName, wrap }: Props) {
         />
         {!minimal && <span className={cn("flex-1", typeof link.count === "number" && link.count > 0 && "font-semibold")}>{link.label}</span>}
         {!minimal && typeof link.count === "number" && link.count > 0 && (
-          <span className="ml-auto mr-3 rounded-full px-2 py-0.5 text-sm font-semibold text-neutral-700">
+          <span className="ml-auto rounded-full px-2 py-0.5 text-sm font-semibold">
             {link.count > 99 ? "99+" : link.count}
           </span>
         )}
@@ -116,7 +116,7 @@ export function NavItem({ link, iconClassName, labelClassName, wrap }: Props) {
       onFocus={prefetch}
       aria-current={active ? "page" : undefined}
       aria-label={minimal ? (typeof link.count === "number" && link.count > 0 ? `${link.label}, ${link.count}` : link.label) : undefined}
-      className={cn(!minimal && "pl-6", classes)}
+      className={classes}
       {...dropProps}
     >
       <Icon
@@ -128,7 +128,7 @@ export function NavItem({ link, iconClassName, labelClassName, wrap }: Props) {
       />
       {!minimal && <span className={cn("flex-1", wrap && "min-w-0 break-words leading-5 max-md:leading-6", labelClassName, typeof link.count === "number" && link.count > 0 && "font-semibold")}>{link.label}</span>}
       {!minimal && typeof link.count === "number" && link.count > 0 && (
-        <span className={cn("ml-auto mr-3 rounded-full px-2 py-0.5 text-sm font-semibold text-neutral-700", wrap && "shrink-0 py-0 leading-5")}>
+        <span className={cn("ml-auto rounded-full px-2 py-0.5 text-sm font-semibold", wrap && "shrink-0 py-0 leading-5")}>
           {link.count > 99 ? "99+" : link.count}
         </span>
       )}

@@ -48,7 +48,7 @@ export default async function HomePage() {
 
   return (
     <HomeAuthProvider initialUser={initialUser}>
-    <div className="safe-area min-h-dvh bg-[#f6f8fc] text-neutral-900">
+    <div className="safe-area min-h-dvh bg-[var(--canvas)] text-neutral-900">
       <header className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <Link
           href="/"
@@ -56,8 +56,9 @@ export default async function HomePage() {
           aria-label={t("home.homeLabel", { app: branding.appName })}
         >
           <img src={branding.hasCustomIcon ? "/api/branding/icon" : "/icon-96.png"} height={32} width={32} alt="" />
-          <span className="hidden text-base font-semibold tracking-tight sm:inline">
-            {branding.appName}
+          <span className="hidden min-w-0 sm:block">
+            <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-500">ClipSync</span>
+            <span className="block truncate text-sm font-semibold leading-4 tracking-tight">{branding.appName}</span>
           </span>
         </Link>
 
@@ -80,7 +81,7 @@ export default async function HomePage() {
       <main>
         <section className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 pb-12 pt-8 sm:px-6 md:pt-16 lg:grid-cols-[0.86fr_1.14fr] lg:px-8">
           <div className="flex max-w-2xl flex-col justify-center">
-            <div className="mb-6 flex w-fit items-center gap-2 text-sm font-medium text-blue-800">
+            <div className="mb-6 flex w-fit items-center gap-2 rounded-full bg-white px-3 py-1 text-sm font-medium text-blue-800 shadow-sm ring-1 ring-neutral-200/80">
               <ShieldCheck className="h-4 w-4" />
               {t("home.badge")}
             </div>
@@ -93,14 +94,14 @@ export default async function HomePage() {
             <HomeHeroActions />
           </div>
 
-          <div className="relative min-h-[520px] overflow-hidden rounded-[2rem] border border-neutral-100 shadow-[0_24px_70px_-45px_rgba(30,64,175,0.55)]">
+          <div className="relative min-h-[520px] overflow-hidden rounded-[2rem] border border-neutral-200/80 shadow-[0_24px_70px_-36px_rgba(16,24,40,0.55)]">
             <div className="grid h-full min-h-[520px] grid-cols-[176px_1fr] bg-white">
-              <aside className="hidden flex-col gap-2 bg-[#f6f8fc] px-3 py-5 sm:flex">
-                <div className="mb-4 flex items-center gap-3 px-3 text-neutral-700">
+              <aside className="hidden flex-col gap-1 bg-[#101828] px-3 py-5 text-white sm:flex">
+                <div className="mb-4 flex items-center gap-3 px-3">
                   <Inbox className="h-5 w-5" />
                   <span className="font-semibold">{t("home.mockMail")}</span>
                 </div>
-                <div className="mb-3 flex h-12 w-fit items-center gap-2 rounded-2xl bg-blue-100 px-5 text-sm font-semibold text-blue-950 shadow-sm">
+                <div className="mb-3 flex h-11 w-fit items-center gap-2 rounded-2xl bg-blue-600 px-4 text-sm font-semibold text-white">
                   <Mail className="h-4 w-4" />
                   {t("navigation.compose")}
                 </div>
@@ -109,10 +110,10 @@ export default async function HomePage() {
                   return (
                     <div
                       key={item.labelKey}
-                      className={`flex h-9 items-center justify-between rounded-r-full px-3 text-sm font-medium ${
+                      className={`flex h-9 items-center justify-between rounded-xl px-3 text-sm font-medium ${
                         item.active
-                          ? "bg-blue-100 text-blue-950"
-                          : "text-neutral-600"
+                          ? "bg-white/15 text-white"
+                          : "text-slate-300"
                       }`}
                     >
                       <span className="flex items-center gap-3">
@@ -120,7 +121,7 @@ export default async function HomePage() {
                         {t(item.labelKey)}
                       </span>
                       {item.count && (
-                        <span className="text-xs text-blue-800">
+                        <span className="text-xs text-blue-200">
                           {item.count}
                         </span>
                       )}

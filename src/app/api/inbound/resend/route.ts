@@ -3,9 +3,10 @@ import { getEnv } from "@/lib/cloudflare";
 import { getEmailAddress, getEmailAddressList } from "@/lib/email/address";
 import { getResendClient } from "@/lib/email/outbound-provider";
 import { intakeProviderMail } from "@/lib/email/provider-intake";
+import { verdictsFromResendAuthentication } from "@/lib/email/resend-authentication";
 import { getReceivedEmail } from "@/lib/email/resend-api";
 import { downloadResendRaw, ResendRawError } from "@/lib/email/resend-raw";
-import { verifySvixSignature } from "@/lib/email/svix";
+import { claimSvixDelivery, releaseSvixDelivery, verifySvixSignature } from "@/lib/email/svix";
 import { getResendWebhookSecret } from "@/lib/domains/resend-receiving";
 import { RequestBodyTooLargeError } from "@/lib/http/errors";
 import { readRawBody } from "@/lib/http/request";
@@ -31,12 +32,13 @@ export async function POST(request: Request) {
 		if (error instanceof RequestBodyTooLargeError) return NextResponse.json({ error: "Request body is too large" }, { status: 413 });
 		throw error;
 	}
+	const svixId = request.headers.get("svix-id");
 	const valid = await verifySvixSignature(secret, {
-		id: request.headers.get("svix-id"),
+		id: svixId,
 		timestamp: request.headers.get("svix-timestamp"),
 		signature: request.headers.get("svix-signature"),
 	}, body);
-	if (!valid) return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+	if (!valid || !svixId) return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
 
 	let event: ReceivedEvent;
 	try { event = JSON.parse(body) as ReceivedEvent; } catch { return NextResponse.json({ error: "Invalid body" }, { status: 400 }); }
@@ -44,19 +46,37 @@ export async function POST(request: Request) {
 	const emailId = event.data?.email_id ?? event.data?.id;
 	if (!emailId) return NextResponse.json({ error: "Missing email id" }, { status: 400 });
 
-	const client = await getResendClient(env);
-	const email = await getReceivedEmail(client, emailId);
-	const download = email.raw?.download_url;
-	if (!download) return NextResponse.json({ error: "Resend did not provide the raw message" }, { status: 502 });
-	let raw: ArrayBuffer;
+	const claimed = await claimSvixDelivery(env.BUCKET, svixId);
+	if (!claimed) return NextResponse.json({ ignored: "Already processed" });
+	const abandon = async () => { await releaseSvixDelivery(env.BUCKET, svixId).catch(() => undefined); };
+
 	try {
-		raw = await downloadResendRaw(download);
+		const client = await getResendClient(env);
+		const email = await getReceivedEmail(client, emailId);
+		const download = email.raw?.download_url;
+		if (!download) {
+			await abandon();
+			return NextResponse.json({ error: "Resend did not provide the raw message" }, { status: 502 });
+		}
+		let raw: ArrayBuffer;
+		try {
+			raw = await downloadResendRaw(download);
+		} catch (error) {
+			await abandon();
+			if (error instanceof ResendRawError) return NextResponse.json({ error: "Could not download the raw message" }, { status: 502 });
+			throw error;
+		}
+
+		const recipients = [...(email.to ?? []), ...(email.cc ?? []), ...(email.bcc ?? [])].flatMap((value) => getEmailAddressList(value));
+		const result = await intakeProviderMail(env, {
+			from: getEmailAddress(email.from),
+			recipients,
+			raw,
+			verdicts: verdictsFromResendAuthentication(email.authentication),
+		});
+		return NextResponse.json(result);
 	} catch (error) {
-		if (error instanceof ResendRawError) return NextResponse.json({ error: "Could not download the raw message" }, { status: 502 });
+		await abandon();
 		throw error;
 	}
-
-	const recipients = [...(email.to ?? []), ...(email.cc ?? []), ...(email.bcc ?? [])].flatMap((value) => getEmailAddressList(value));
-	const result = await intakeProviderMail(env, { from: getEmailAddress(email.from), recipients, raw });
-	return NextResponse.json(result);
 }

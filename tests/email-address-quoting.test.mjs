@@ -62,6 +62,13 @@ test("an empty quoted display name leaves just the address", () => {
 	assert.deepEqual(address.parseEmailAddressParts('"" <ada@example.com>'), { name: null, address: "ada@example.com" });
 });
 
+test("a display name with CR or LF is omitted so it cannot add a header", () => {
+	assert.equal(address.formatEmailAddress("ann@example.com", "Ann\r\nBcc: x@evil.test"), "ann@example.com");
+	assert.equal(address.formatEmailAddress("ann@example.com", "Ann\u0000"), "ann@example.com");
+	assert.equal(address.formatEmailAddress("ann@example.com\r\nBcc: x@evil.test", "Ann"), '"Ann" <ann@example.comBcc: x@evil.test>');
+	assert.equal(address.formatEmailAddress("ann@example.com", "Ann"), '"Ann" <ann@example.com>');
+});
+
 test("a name ending in a backslash does not swallow the next recipient in a list", () => {
 	// JMAP Email/set builds its recipient lists with formatEmailAddress.
 	const list = address.joinEmailAddressList([

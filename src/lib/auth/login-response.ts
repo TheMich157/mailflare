@@ -6,8 +6,9 @@ import { recordAuthActivity } from "@/lib/auth/activity";
 import type { AuthActivityAction } from "@/lib/auth/activity-types";
 
 /**
- * The one place a verified sign-in turns into a session: cookie, Bearer token
- * for the client, account switcher entry, and audit log.
+ * The one place a verified sign-in turns into a session: an HttpOnly cookie,
+ * the account switcher entry, and an audit log. The token stays out of the
+ * JSON body so page script cannot copy it into localStorage.
  */
 export async function completeLogin(
 	env: CloudflareEnv,
@@ -19,7 +20,7 @@ export async function completeLogin(
 	await recordAuthActivity(env, { action: options.activity ?? "auth.login", userId, request });
 	const response = NextResponse.json({
 		ok: true,
-		token,
+		userId,
 		redirect: "/inbox",
 		...options.body,
 	});

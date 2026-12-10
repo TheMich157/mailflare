@@ -5,27 +5,36 @@ import { UnauthorizedError } from "./unauthorized";
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-function getBearerToken(request?: Request): string | undefined {
-	const authorization = request?.headers.get("Authorization");
-	if (!authorization?.startsWith("Bearer ")) return undefined;
-	const token = authorization.slice(7).trim();
-	return token || undefined;
+function sessionTokenFromCookieHeader(header: string | null): string | undefined {
+	if (!header) return undefined;
+	const match = header.match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=([^;]+)`));
+	if (!match?.[1]) return undefined;
+	try {
+		return decodeURIComponent(match[1]);
+	} catch {
+		return undefined;
+	}
 }
 
 export async function getCurrentUser(env: CloudflareEnv, request?: Request) {
-	const bearerToken = getBearerToken(request);
-	if (bearerToken) {
-		const user = await getUserFromSession(env, bearerToken);
-		return user?.disabled || user?.deletedAt ? null : user;
+	// Browser sessions travel only in the HttpOnly cookie. An Authorization
+	// bearer is an API key or a device key and is authenticated by those
+	// routes; accepting it here let a stolen localStorage token skip the
+	// Origin check.
+	const headerToken = sessionTokenFromCookieHeader(request?.headers.get("cookie") ?? null);
+	let cookieToken: string | undefined;
+	if (!headerToken) {
+		try {
+			cookieToken = (await cookies()).get(SESSION_COOKIE)?.value;
+		} catch {
+			// Next has no request store when a handler is called outside a request.
+			// The cookie header above is the session in that case.
+			cookieToken = undefined;
+		}
 	}
-
-	// Every handler that authenticates by cookie resolves the user here, so this is the one place that
-	// stops a cross-site or same-site-sibling page from riding the cookie on a state-changing request.
-	// Bearer tokens (handled above) are not sent automatically by browsers and are exempt.
+	const token = headerToken ?? cookieToken;
+	if (!token) return null;
 	if (request && MUTATING_METHODS.has(request.method.toUpperCase()) && !hasValidSessionMutationOrigin(request)) return null;
-
-	const jar = await cookies();
-	const token = jar.get(SESSION_COOKIE)?.value;
 	const user = await getUserFromSession(env, token);
 	return user?.disabled || user?.deletedAt ? null : user;
 }

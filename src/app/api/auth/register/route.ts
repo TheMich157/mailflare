@@ -19,6 +19,7 @@ import { RequestBodyTooLargeError } from "@/lib/http/errors";
 import { verifyTurnstileToken } from "@/lib/auth/turnstile";
 import { getDomainProvisioningError } from "@/lib/domains/errors";
 import { ensureBookingUsername } from "@/lib/booking/username";
+import { isUniqueConstraintError } from "@/lib/database-errors";
 
 export async function POST(request: Request) {
 	const env = getEnv();
@@ -55,17 +56,24 @@ export async function POST(request: Request) {
 	}
 
 	const userId = newId("usr");
-	await db.insert(users).values({
-		id: userId,
-		// Opening a message must not tell the sender; the column default predates this and stays "allow".
-		remoteContentMode: "ask",
-		email,
-		resetEmail: firstRunParsed.data.resetEmail,
-		passwordHash: usePasskey ? PASSWORDLESS_PASSWORD_HASH : hashPassword(password!),
-		name,
-		role: "admin",
-		isPrimaryAdmin: true,
-	});
+	try {
+		await db.insert(users).values({
+			id: userId,
+			// Opening a message must not tell the sender; the column default predates this and stays "allow".
+			remoteContentMode: "ask",
+			email,
+			resetEmail: firstRunParsed.data.resetEmail,
+			passwordHash: usePasskey ? PASSWORDLESS_PASSWORD_HASH : hashPassword(password!),
+			name,
+			role: "admin",
+			isPrimaryAdmin: true,
+		});
+	} catch (error) {
+		if (isUniqueConstraintError(error)) {
+			return NextResponse.json({ error: "Registration is closed after the first account is created" }, { status: 403 });
+		}
+		throw error;
+	}
 
 	// Create the setup grant before touching DNS. If it cannot be written, the
 	// account has no usable sign-in method and registration is already closed,

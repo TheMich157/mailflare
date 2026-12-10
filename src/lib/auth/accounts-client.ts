@@ -28,9 +28,9 @@ export async function switchBrowserAccount(userId: string): Promise<string | nul
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({ userId }),
 	});
-	const data = (await res.json().catch(() => ({}))) as { token?: string; error?: string };
-	if (!res.ok || !data.token) return data.error ?? "Could not switch account";
-	setClientSessionToken(data.token);
+	const data = (await res.json().catch(() => ({}))) as { userId?: string; error?: string };
+	if (!res.ok || !data.userId) return data.error ?? "Could not switch account";
+	setClientSessionToken(data.userId);
 	return null;
 }
 

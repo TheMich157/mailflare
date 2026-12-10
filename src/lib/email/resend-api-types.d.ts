@@ -18,6 +18,12 @@ export type ResendDomain = {
 
 export type ResendWebhook = { id: string; endpoint: string; events?: string[] };
 
+export type ResendAuthentication = {
+	spf?: { status?: string };
+	dkim?: { status?: string };
+	dmarc?: { status?: string };
+};
+
 export type ResendReceivedEmail = {
 	id: string;
 	from: string;
@@ -27,4 +33,6 @@ export type ResendReceivedEmail = {
 	subject?: string;
 	message_id?: string;
 	raw?: { download_url: string; expires_at?: string };
+	/** SPF, DKIM and DMARC as Resend computed them. The raw MIME is not a substitute. */
+	authentication?: ResendAuthentication;
 };

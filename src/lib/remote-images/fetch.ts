@@ -220,7 +220,7 @@ async function defaultResolveHost(hostname: string): Promise<string[]> {
 }
 
 /** A public-looking name can still resolve to a private address, so check what it resolves to. */
-async function assertPublicHost(resolve: (hostname: string) => Promise<string[]>, hostname: string): Promise<void> {
+async function publicAddresses(resolve: (hostname: string) => Promise<string[]>, hostname: string): Promise<string[]> {
 	let addresses: string[];
 	try {
 		addresses = await resolve(hostname);
@@ -228,6 +228,14 @@ async function assertPublicHost(resolve: (hostname: string) => Promise<string[]>
 		throw new RemoteImageError("Could not verify remote image host", 502, "upstream_error");
 	}
 	if (!addresses.length || addresses.some((address) => !isPublicAddress(address))) invalidUrl("Remote image host is not public");
+	return addresses;
+}
+
+/** Connect to one address that was just checked. A second DNS lookup could return a private address. */
+function pinnedUrl(url: URL, address: string): string {
+	const pinned = new URL(url.href);
+	pinned.hostname = address.includes(":") ? `[${address}]` : address;
+	return pinned.href;
 }
 
 export async function fetchRemoteImage(value: string, options: RemoteImageFetchOptions = {}): Promise<RemoteImageResult> {
@@ -242,12 +250,16 @@ export async function fetchRemoteImage(value: string, options: RemoteImageFetchO
 
 	try {
 		for (let redirects = 0; ; redirects += 1) {
-			await assertPublicHost(resolveHost, current.hostname);
+			const addresses = await publicAddresses(resolveHost, current.hostname);
 			let response: Response;
 			try {
-				response = await fetchImpl(current.href, {
+				response = await fetchImpl(pinnedUrl(current, addresses[0]), {
 					method: "GET",
-					headers: { Accept: "image/png,image/jpeg,image/gif,image/webp,image/avif", "User-Agent": "Mailflare-Remote-Images/1.0" },
+					headers: {
+						Accept: "image/png,image/jpeg,image/gif,image/webp,image/avif",
+						"User-Agent": "Mailflare-Remote-Images/1.0",
+						Host: current.host,
+					},
 					cache: "no-store",
 					redirect: "manual",
 					signal: controller.signal,

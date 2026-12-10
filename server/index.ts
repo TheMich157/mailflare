@@ -20,7 +20,22 @@ import { serveFetch } from "./runtime/fetch-adapter";
 import { applyMigrations } from "./runtime/migrate";
 import { startScheduler } from "./runtime/scheduler";
 import { startSmtpListener } from "./runtime/smtp";
-import { forwardedHop } from "@/lib/http/forwarded";
+import { warnTurnstileConfiguration } from "@/lib/auth/turnstile";
+import { forwardedHop, resolveProxiedClientIp, trustReverseProxy } from "@/lib/http/forwarded";
+
+/**
+ * Port 25 is why a host such as Railway starts the container as root. The
+ * image user is `node`; root is only required for a privileged SMTP port, and
+ * Railway cannot add CAP_NET_BIND_SERVICE. Say so in the log. An unprivileged
+ * SMTP port is handed to `node` by docker/entrypoint.sh before this runs.
+ */
+function warnIfStillRoot(smtpPort: number) {
+	if (process.platform === "win32" || typeof process.getuid !== "function" || process.getuid() !== 0) return;
+	const port = smtpPort > 0 && smtpPort < 1024 ? smtpPort : 25;
+	console.warn(
+		`Mailflare is running as root so it can bind SMTP port ${port}. Set SMTP_INBOUND_PORT to 2525 or higher and forward port 25 from a relay to run as the node user, or start the container with CAP_NET_BIND_SERVICE. Railway has no capability setting: remove RAILWAY_RUN_UID=0 only after SMTP moves off port 25.`,
+	);
+}
 
 /**
  * The self-hosted entrypoint: one Node process serving the Next app, the
@@ -28,6 +43,7 @@ import { forwardedHop } from "@/lib/http/forwarded";
  * schedule, the same jobs worker.ts spreads across Cloudflare products.
  */
 async function main() {
+	warnTurnstileConfiguration();
 	const port = Number(process.env.PORT ?? 3000);
 	const host = process.env.HOST ?? "0.0.0.0";
 	const dev = process.env.NODE_ENV !== "production";
@@ -59,7 +75,7 @@ async function main() {
 	// Set TRUST_PROXY=1 when a reverse proxy terminates in front of this
 	// process; the client IP it appended to x-forwarded-for is then trusted.
 	// Direct exposure must leave it unset so only the socket IP is trusted.
-	const trustProxy = ["1", "true", "yes"].includes((process.env.TRUST_PROXY ?? "").toLowerCase());
+	const trustProxy = trustReverseProxy();
 
 	const server = createServer((request, response) => {
 		// An mta-sts.<domain> host serves the policy file and nothing else of the app.
@@ -75,14 +91,15 @@ async function main() {
 		// re-serialized headers, so stamp the resolved IP into a private header
 		// after removing every client-supplied forwarding header — otherwise a
 		// direct attacker could rotate them to dodge the login rate limiter.
-		const forwarded = request.headers["x-forwarded-for"];
-		const hops = (Array.isArray(forwarded) ? forwarded.at(-1) : forwarded)
-			?.split(",")
-			.map((hop) => hop.trim())
-			.filter(Boolean) ?? [];
-		const clientIp = (trustProxy ? hops.at(-1) : undefined) ?? request.socket.remoteAddress;
+		const clientIp = resolveProxiedClientIp({
+			trustProxy,
+			forwardedFor: request.headers["x-forwarded-for"],
+			realIp: request.headers["x-real-ip"],
+			socketAddress: request.socket.remoteAddress,
+		});
 		delete request.headers["cf-connecting-ip"];
 		delete request.headers["x-forwarded-for"];
+		delete request.headers["x-real-ip"];
 		delete request.headers["x-mailflare-client-ip"];
 		if (clientIp) request.headers["x-mailflare-client-ip"] = clientIp;
 		// Keep only the hop this proxy appended. A client can prepend its own
@@ -134,18 +151,27 @@ async function main() {
 		});
 	});
 
+	const smtpPort = Number(process.env.SMTP_INBOUND_PORT ?? 25);
+	const smtpEnabled = smtpPort > 0;
+	let listenersLeft = 1 + (smtpEnabled ? 1 : 0);
+	const listenerBound = () => {
+		listenersLeft -= 1;
+		if (listenersLeft === 0) warnIfStillRoot(smtpEnabled ? smtpPort : 0);
+	};
+
 	server.listen(port, host, () => {
 		console.log(`Mailflare listening on http://${host}:${port} (data in ${runtime.dataDir})`);
+		listenerBound();
 	});
 
-	const smtpPort = Number(process.env.SMTP_INBOUND_PORT ?? 25);
-	if (smtpPort > 0) {
+	if (smtpEnabled) {
 		startSmtpListener(env, runtime.mailer, {
 			port: smtpPort,
 			host: process.env.SMTP_INBOUND_HOST,
 			maxSize: Number(process.env.SMTP_MAX_SIZE ?? 36 * 1024 * 1024),
 			hostname: process.env.MAIL_HOSTNAME,
 			tls: process.env.SMTP_TLS_KEY && process.env.SMTP_TLS_CERT ? { keyPath: process.env.SMTP_TLS_KEY, certPath: process.env.SMTP_TLS_CERT } : null,
+			onBound: listenerBound,
 		});
 	}
 	const stopScheduler = startScheduler(env);

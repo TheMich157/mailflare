@@ -1,5 +1,7 @@
 import { authFetch } from "@/lib/auth/client";
+import { readSesAuthentication } from "@/lib/email/provider-trace";
 import { formatUserDate } from "@/lib/time/utils";
+import type { MessageAuthenticationMethod } from "@/lib/email/authentication-types";
 import type { AuthenticationSummary, MessageSourceSummary } from "./message-source-types";
 
 export async function fetchMessageSource(messageId: string, signal: AbortSignal): Promise<string> {
@@ -56,25 +58,8 @@ function deliveryDuration(headers: Map<string, string[]>, sentAt: Date): string 
 	return `Delivered after ${days} ${days === 1 ? "day" : "days"}`;
 }
 
-function authResult(headers: Map<string, string[]>, method: "spf" | "dkim" | "dmarc"): AuthenticationSummary | null {
-	const resultHeader = headers.get("authentication-results")?.find((value) => new RegExp(`(?:^|[;\\s])${method}\\s*=`, "i").test(value));
-	const result = resultHeader?.match(new RegExp(`(?:^|[;\\s])${method}\\s*=\\s*([a-z]+)`, "i"))?.[1]
-		?? (method === "spf" ? firstHeader(headers, "received-spf")?.match(/^\s*([a-z]+)/i)?.[1] : null);
-	if (!result) return null;
-	const status = result.toUpperCase();
-	if (status !== "PASS") return { status, detail: null };
-	const section = resultHeader?.split(";").find((value) => new RegExp(`(?:^|\\s)${method}\\s*=`, "i").test(value)) ?? "";
-	if (method === "spf") {
-		const ip = section.match(/\bclient-ip\s*=\s*([^\s;)]+)/i)?.[1]
-			?? firstHeader(headers, "received-spf")?.match(/\bclient-ip\s*=\s*([^\s;)]+)/i)?.[1];
-		return { status, detail: ip ? `with IP ${ip}` : null };
-	}
-	if (method === "dkim") {
-		const domain = section.match(/\bheader\.d\s*=\s*([^\s;)]+)/i)?.[1]
-			?? firstHeader(headers, "dkim-signature")?.match(/(?:^|;)\s*d\s*=\s*([^\s;)]+)/i)?.[1];
-		return { status, detail: domain ? `with domain ${domain}` : null };
-	}
-	return { status, detail: null };
+function methodSummary(method: MessageAuthenticationMethod | null | undefined): AuthenticationSummary | null {
+	return method ? { status: method.status, detail: method.detail } : null;
 }
 
 export function summarizeMessageSource(source: string): MessageSourceSummary {
@@ -83,15 +68,17 @@ export function summarizeMessageSource(source: string): MessageSourceSummary {
 	const parsedDate = date ? new Date(date) : null;
 	const validDate = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : null;
 	const duration = validDate ? deliveryDuration(headers, validDate) : null;
+	const from = firstHeader(headers, "from");
+	const authentication = readSesAuthentication(new TextEncoder().encode(source).buffer, from ?? "");
 	return {
 		messageId: firstHeader(headers, "message-id"),
 		createdAt: validDate ? `${formatUserDate(validDate, { weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}${duration ? ` (${duration})` : ""}` : date,
-		from: firstHeader(headers, "from"),
+		from,
 		to: firstHeader(headers, "to"),
 		subject: firstHeader(headers, "subject"),
-		spf: authResult(headers, "spf"),
-		dkim: authResult(headers, "dkim"),
-		dmarc: authResult(headers, "dmarc"),
+		spf: methodSummary(authentication?.spf),
+		dkim: methodSummary(authentication?.dkim),
+		dmarc: methodSummary(authentication?.dmarc),
 	};
 }
 

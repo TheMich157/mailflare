@@ -6,12 +6,14 @@ import { getPrimaryDomain } from "@/lib/user";
 export async function GET() {
 	const env = getEnv();
 	try {
-		const [adminAccountExists, domain] = await Promise.all([
-			hasAdminAccount(env),
-			getPrimaryDomain(env),
-		]);
+		const adminAccountExists = await hasAdminAccount(env);
+		if (adminAccountExists) {
+			return NextResponse.json({ ready: true }, { headers: { "Cache-Control": "no-store" } });
+		}
+		const domain = await getPrimaryDomain(env);
 		return NextResponse.json({
-			hasAdminAccount: adminAccountExists,
+			ready: false,
+			hasAdminAccount: false,
 			hasPrimaryDomain: !!domain,
 			primaryDomain: domain
 				? { hostname: domain.hostname, sendingRequested: domain.sendingRequested }

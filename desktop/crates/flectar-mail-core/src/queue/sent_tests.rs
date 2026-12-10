@@ -11,8 +11,13 @@ use tokio::{
     net::TcpListener,
 };
 
-const CERT: &str = include_str!("../../tests/fixtures/tls/server.pem");
-const KEY: &str = include_str!("../../tests/fixtures/tls/server-key.pem");
+fn cert_pem() -> &'static str {
+    crate::generated_tls::localhost().cert.as_str()
+}
+
+fn key_pem() -> &'static str {
+    crate::generated_tls::localhost().key.as_str()
+}
 const RAW: &[u8] = b"Message-ID: <submission@test.dev>\r\nX-Flectar-Submission-ID: submission@test.dev\r\nFrom: me@test.dev\r\nTo: alice@test.dev\r\nSubject: Status\r\n\r\nFor Alice only.\r\n";
 
 pub(crate) async fn local_outgoing() -> (
@@ -83,8 +88,8 @@ impl Server {
             .unwrap()
             .with_no_client_auth()
             .with_single_cert(
-                vec![CertificateDer::from_pem_slice(CERT.as_bytes()).unwrap()],
-                PrivateKeyDer::from_pem_slice(KEY.as_bytes()).unwrap(),
+                vec![CertificateDer::from_pem_slice(cert_pem().as_bytes()).unwrap()],
+                PrivateKeyDer::from_pem_slice(key_pem().as_bytes()).unwrap(),
             )
             .unwrap();
             let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(tls));
@@ -186,7 +191,7 @@ impl Server {
                 password: "password".into(),
             },
             &MailConnectionSettings {
-                trusted_certificate_pem: CERT.into(),
+                trusted_certificate_pem: cert_pem().into(),
                 ..MailConnectionSettings::new(ConnectionSecurity::Tls, ConnectionSecurity::Tls)
             },
         )

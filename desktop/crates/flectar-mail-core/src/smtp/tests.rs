@@ -218,7 +218,7 @@ async fn send_refused_sign_in_from(
     auth: SmtpAuth,
     reply: &str,
 ) -> Result<()> {
-    use crate::sieve::test_server::{CERT, acceptor};
+    use crate::sieve::test_server::{acceptor, certificate};
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let reply = format!("{reply}\r\n");
@@ -241,7 +241,7 @@ async fn send_refused_sign_in_from(
     });
     let mut config = account(port);
     config.settings.connection.smtp_security = ConnectionSecurity::Tls;
-    config.settings.connection.trusted_certificate_pem = CERT.into();
+    config.settings.connection.trusted_certificate_pem = certificate().into();
     adjust(&mut config);
     send_raw_before(
         &config,

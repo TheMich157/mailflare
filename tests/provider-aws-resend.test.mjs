@@ -108,6 +108,21 @@ test("Svix signatures verify, and reject tampering, stale timestamps and wrong s
 	assert.equal(await svix.verifySvixSignature(secret, { id: null, timestamp, signature }, body), false);
 });
 
+test("a svix-id is accepted once inside the signature window", async () => {
+	const keys = new Set();
+	const bucket = {
+		head: async (key) => keys.has(key) ? {} : null,
+		put: async (key) => { keys.add(key); },
+		delete: async (key) => { keys.delete(key); },
+	};
+	assert.equal(await svix.claimSvixDelivery(bucket, "msg_replay"), true);
+	assert.equal(await svix.claimSvixDelivery(bucket, "msg_replay"), false);
+	assert.equal(await svix.claimSvixDelivery(bucket, "msg_other"), true);
+	await svix.releaseSvixDelivery(bucket, "msg_replay");
+	assert.equal(await svix.claimSvixDelivery(bucket, "msg_replay"), true);
+	assert.equal(await svix.claimSvixDelivery(bucket, "!!!"), false);
+});
+
 test("AWS region validation and SES receiving regions", () => {
 	assert.ok(config, "config module bundles");
 	assert.equal(config.isValidRegion("us-east-1"), true);

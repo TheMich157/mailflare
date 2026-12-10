@@ -10,9 +10,37 @@ use tokio::{
     net::TcpListener,
 };
 
-const CERT: &str = include_str!("fixtures/tls/server.pem");
-const PROTON_BRIDGE_CERT: &str = include_str!("fixtures/tls/proton-bridge.pem");
-const KEY: &str = include_str!("fixtures/tls/server-key.pem");
+#[path = "../src/generated_tls.rs"]
+mod generated_tls;
+
+fn cert_pem() -> &'static str {
+    generated_tls::localhost().cert.as_str()
+}
+
+fn key_pem() -> &'static str {
+    generated_tls::localhost().key.as_str()
+}
+
+fn proton_pem() -> &'static str {
+    generated_tls::proton_bridge().cert.as_str()
+}
+
+fn wrong_pem() -> &'static str {
+    generated_tls::wrong_host().cert.as_str()
+}
+
+fn key_for(certificate: &str) -> &'static str {
+    for identity in [
+        generated_tls::localhost(),
+        generated_tls::proton_bridge(),
+        generated_tls::wrong_host(),
+    ] {
+        if identity.cert == certificate {
+            return identity.key.as_str();
+        }
+    }
+    panic!("no generated key for this certificate");
+}
 
 fn acceptor_for(cert: &str) -> tokio_rustls::TlsAcceptor {
     let config = rustls::ServerConfig::builder_with_provider(Arc::new(
@@ -23,13 +51,13 @@ fn acceptor_for(cert: &str) -> tokio_rustls::TlsAcceptor {
     .with_no_client_auth()
     .with_single_cert(
         vec![CertificateDer::from_pem_slice(cert.as_bytes()).unwrap()],
-        PrivateKeyDer::from_pem_slice(KEY.as_bytes()).unwrap(),
+        PrivateKeyDer::from_pem_slice(key_for(cert).as_bytes()).unwrap(),
     )
     .unwrap();
     tokio_rustls::TlsAcceptor::from(Arc::new(config))
 }
 fn settings(mode: ConnectionSecurity) -> MailConnectionSettings {
-    settings_with_certificate(mode, CERT)
+    settings_with_certificate(mode, cert_pem())
 }
 
 fn settings_with_certificate(
@@ -109,7 +137,7 @@ where
         .unwrap();
 }
 async fn imap_server(starttls: bool, reject: bool) -> (u16, tokio::task::JoinHandle<()>) {
-    imap_server_with_certificate(starttls, reject, CERT).await
+    imap_server_with_certificate(starttls, reject, cert_pem()).await
 }
 
 async fn imap_server_with_certificate(
@@ -430,7 +458,7 @@ async fn oauth_tokens_never_travel_unencrypted() {
         "{error}"
     );
 
-    let mut config = smtp_config(9, ConnectionSecurity::None, CERT);
+    let mut config = smtp_config(9, ConnectionSecurity::None, cert_pem());
     config.auth_kind = AuthKind::Oauth2;
     let error = smtp::test_connection(&config, &smtp::SmtpAuth::XOAuth2("token".into()))
         .await
@@ -444,7 +472,7 @@ async fn oauth_tokens_never_travel_unencrypted() {
 #[tokio::test]
 async fn smtp_without_encryption_signs_in_over_plain_tcp() {
     let (port, task) = plaintext_smtp_server(true).await;
-    let config = smtp_config(port, ConnectionSecurity::None, CERT);
+    let config = smtp_config(port, ConnectionSecurity::None, cert_pem());
     smtp::test_connection(&config, &smtp::SmtpAuth::Password("bridge-password".into()))
         .await
         .unwrap();
@@ -498,7 +526,7 @@ async fn line_or_eof<S: tokio::io::AsyncRead + Unpin>(stream: &mut BufReader<S>)
 async fn smtp_rejected_password_names_the_server_and_username() {
     let (port, task) =
         smtp_sign_in_server("535 5.7.8 Authentication credentials invalid", "").await;
-    let config = smtp_config(port, ConnectionSecurity::None, CERT);
+    let config = smtp_config(port, ConnectionSecurity::None, cert_pem());
     let error = smtp::test_connection(&config, &smtp::SmtpAuth::Password("wrong".into()))
         .await
         .unwrap_err();
@@ -519,7 +547,7 @@ async fn smtp_rejected_password_names_the_server_and_username() {
 #[tokio::test]
 async fn smtp_temporary_sign_in_failure_is_not_a_rejected_password() {
     let (port, task) = smtp_sign_in_server("454 4.7.0 Temporary authentication failure", "").await;
-    let config = smtp_config(port, ConnectionSecurity::None, CERT);
+    let config = smtp_config(port, ConnectionSecurity::None, cert_pem());
     let error = smtp::test_connection(&config, &smtp::SmtpAuth::Password("secret".into()))
         .await
         .unwrap_err();
@@ -543,7 +571,7 @@ async fn smtp_refusal_after_sign_in_is_not_a_rejected_password() {
         "553 5.7.1 Sender address rejected: not owned by authenticated user",
     )
     .await;
-    let config = smtp_config(port, ConnectionSecurity::None, CERT);
+    let config = smtp_config(port, ConnectionSecurity::None, cert_pem());
     let error = smtp::send_raw(
         &config,
         &smtp::SmtpAuth::Password("secret".into()),
@@ -563,7 +591,7 @@ async fn smtp_refusal_after_sign_in_is_not_a_rejected_password() {
 #[tokio::test]
 async fn smtp_never_sends_a_password_the_server_does_not_accept_unencrypted() {
     let (port, task) = plaintext_smtp_server(false).await;
-    let config = smtp_config(port, ConnectionSecurity::None, CERT);
+    let config = smtp_config(port, ConnectionSecurity::None, cert_pem());
     let error = smtp::test_connection(&config, &smtp::SmtpAuth::Password("bridge-password".into()))
         .await
         .unwrap_err();
@@ -592,7 +620,7 @@ async fn smtp_offering(
     let task = tokio::spawn(async move {
         let (tcp, _) = listener.accept().await.unwrap();
         if tls {
-            serve_smtp(acceptor_for(CERT).accept(tcp).await.unwrap(), offer).await
+            serve_smtp(acceptor_for(cert_pem()).accept(tcp).await.unwrap(), offer).await
         } else {
             serve_smtp(tcp, offer).await
         }
@@ -661,7 +689,7 @@ async fn smtp_signs_in_with_the_chosen_method_and_username() {
         ),
     ] {
         let (port, task) = smtp_offering(false, "AUTH PLAIN LOGIN").await;
-        let mut config = smtp_config(port, ConnectionSecurity::None, CERT);
+        let mut config = smtp_config(port, ConnectionSecurity::None, cert_pem());
         config.settings.connection.smtp_login = login;
         config.settings.connection.smtp_username = username.map(str::to_owned);
         smtp::test_connection(&config, &smtp::SmtpAuth::Password("secret".into()))
@@ -702,7 +730,7 @@ async fn smtp_says_why_it_cant_sign_in_as_the_account_is_set() {
         } else {
             ConnectionSecurity::None
         };
-        let mut config = smtp_config(port, mode, CERT);
+        let mut config = smtp_config(port, mode, cert_pem());
         config.settings.connection.smtp_login = login;
         let error = smtp::test_connection(&config, &smtp::SmtpAuth::Password("secret".into()))
             .await
@@ -719,7 +747,7 @@ async fn smtp_says_why_it_cant_sign_in_as_the_account_is_set() {
 #[tokio::test]
 async fn smtp_without_a_sign_in_sends_no_credentials() {
     let (port, task) = smtp_offering(false, "AUTH PLAIN").await;
-    let config = smtp_config(port, ConnectionSecurity::None, CERT);
+    let config = smtp_config(port, ConnectionSecurity::None, cert_pem());
     smtp::test_connection(&config, &smtp::SmtpAuth::None)
         .await
         .unwrap();
@@ -790,7 +818,7 @@ async fn imap_signs_in_with_sasl_plain_when_offered() {
     let port = listener.local_addr().unwrap().port();
     let task = tokio::spawn(async move {
         let (tcp, _) = listener.accept().await.unwrap();
-        let tls = acceptor_for(CERT).accept(tcp).await.unwrap();
+        let tls = acceptor_for(cert_pem()).accept(tcp).await.unwrap();
         let mut stream = BufReader::new(tls);
         stream
             .write_all(b"* OK [CAPABILITY IMAP4rev1 SASL-IR AUTH=PLAIN ID] ready\r\n")
@@ -867,7 +895,7 @@ async fn imap_incremental_search_handles_sparse_uids_and_reversed_star_ranges() 
     let port = listener.local_addr().unwrap().port();
     let task = tokio::spawn(async move {
         let (tcp, _) = listener.accept().await.unwrap();
-        let tls = acceptor_for(CERT).accept(tcp).await.unwrap();
+        let tls = acceptor_for(cert_pem()).accept(tcp).await.unwrap();
         let mut stream = BufReader::new(tls);
         stream
             .write_all(b"* OK [CAPABILITY IMAP4rev1] test IMAP ready\r\n")
@@ -969,7 +997,7 @@ async fn imap_move_server(fixture: ImapMoveFixture) -> (u16, tokio::task::JoinHa
     let port = listener.local_addr().unwrap().port();
     let task = tokio::spawn(async move {
         let (tcp, _) = listener.accept().await.unwrap();
-        let tls = acceptor_for(CERT).accept(tcp).await.unwrap();
+        let tls = acceptor_for(cert_pem()).accept(tcp).await.unwrap();
         let mut stream = BufReader::new(tls);
         stream
             .write_all(b"* OK [CAPABILITY IMAP4rev1] test IMAP ready\r\n")
@@ -1160,7 +1188,7 @@ async fn trash_server(fixture: TrashFixture) -> (u16, tokio::task::JoinHandle<()
     let port = listener.local_addr().unwrap().port();
     let task = tokio::spawn(async move {
         let (tcp, _) = listener.accept().await.unwrap();
-        let tls = acceptor_for(CERT).accept(tcp).await.unwrap();
+        let tls = acceptor_for(cert_pem()).accept(tcp).await.unwrap();
         let mut stream = BufReader::new(tls);
         stream
             .write_all(b"* OK [CAPABILITY IMAP4rev1] test IMAP ready\r\n")
@@ -1319,7 +1347,7 @@ async fn empty_trash_expunge_covers_the_entire_selected_mailbox() {
 }
 
 async fn smtp_connection(mode: ConnectionSecurity) {
-    smtp_connection_with_certificate(mode, CERT).await;
+    smtp_connection_with_certificate(mode, cert_pem()).await;
 }
 
 async fn smtp_connection_with_certificate(mode: ConnectionSecurity, certificate: &'static str) {
@@ -1376,7 +1404,7 @@ async fn smtp_test_and_delivery_server() -> (
         let mut delivered_tx = Some(delivered_tx);
         for delivery in [false, true] {
             let (tcp, _) = listener.accept().await.unwrap();
-            let mut stream = BufReader::new(acceptor_for(CERT).accept(tcp).await.unwrap());
+            let mut stream = BufReader::new(acceptor_for(cert_pem()).accept(tcp).await.unwrap());
             stream.write_all(b"220 localhost ESMTP\r\n").await.unwrap();
             assert!(line(&mut stream).await.starts_with("EHLO "));
             stream
@@ -1447,7 +1475,7 @@ async fn smtp_send_gives_up_on_a_stalled_relay() {
     let (stalled_tx, stalled) = tokio::sync::oneshot::channel();
     let server = tokio::spawn(async move {
         let (tcp, _) = listener.accept().await.unwrap();
-        let mut stream = BufReader::new(acceptor_for(CERT).accept(tcp).await.unwrap());
+        let mut stream = BufReader::new(acceptor_for(cert_pem()).accept(tcp).await.unwrap());
         stream.write_all(b"220 localhost ESMTP\r\n").await.unwrap();
         assert!(line(&mut stream).await.starts_with("EHLO "));
         stream
@@ -1466,7 +1494,7 @@ async fn smtp_send_gives_up_on_a_stalled_relay() {
         stalled_tx.send(()).unwrap();
         std::future::pending::<()>().await;
     });
-    let config = smtp_config(port, ConnectionSecurity::Tls, CERT);
+    let config = smtp_config(port, ConnectionSecurity::Tls, cert_pem());
     let send = tokio::spawn(async move {
         smtp::send_raw(
             &config,
@@ -1641,19 +1669,19 @@ async fn smtp_sent_policy(provider: Provider, policy: SentCopyPolicy, expected_a
 
 #[tokio::test]
 async fn proton_bridge_ca_certificate_works_for_imap_and_smtp() {
-    let (port, task) = imap_server_with_certificate(true, false, PROTON_BRIDGE_CERT).await;
+    let (port, task) = imap_server_with_certificate(true, false, proton_pem()).await;
     let session = imap::connect_with_settings(
         "127.0.0.1",
         port,
         credentials(),
-        &settings_with_certificate(ConnectionSecurity::Starttls, PROTON_BRIDGE_CERT),
+        &settings_with_certificate(ConnectionSecurity::Starttls, proton_pem()),
     )
     .await
     .unwrap();
     imap::logout(session).await;
     task.await.unwrap();
 
-    smtp_connection_with_certificate(ConnectionSecurity::Starttls, PROTON_BRIDGE_CERT).await;
+    smtp_connection_with_certificate(ConnectionSecurity::Starttls, proton_pem()).await;
 }
 
 #[tokio::test]
@@ -1672,7 +1700,7 @@ async fn proton_bridge_ca_certificate_works_when_sending_mail() {
         assert_eq!(line(&mut plain).await, "STARTTLS\r\n");
         plain.write_all(b"220 Ready\r\n").await.unwrap();
 
-        let tls = acceptor_for(PROTON_BRIDGE_CERT)
+        let tls = acceptor_for(proton_pem())
             .accept(plain.into_inner())
             .await
             .unwrap();
@@ -1712,7 +1740,7 @@ async fn proton_bridge_ca_certificate_works_when_sending_mail() {
     });
 
     smtp::send_raw(
-        &smtp_config(port, ConnectionSecurity::Starttls, PROTON_BRIDGE_CERT),
+        &smtp_config(port, ConnectionSecurity::Starttls, proton_pem()),
         &smtp::SmtpAuth::Password("bridge-password".into()),
         "user@example.com",
         &["recipient@example.com".into()],
@@ -1725,7 +1753,7 @@ async fn proton_bridge_ca_certificate_works_when_sending_mail() {
 
 #[tokio::test]
 async fn proton_bridge_ca_certificate_must_match_the_import() {
-    let (port, task) = imap_server_with_certificate(false, false, PROTON_BRIDGE_CERT).await;
+    let (port, task) = imap_server_with_certificate(false, false, proton_pem()).await;
     let error = imap::connect_with_settings(
         "127.0.0.1",
         port,
@@ -1740,12 +1768,12 @@ async fn proton_bridge_ca_certificate_must_match_the_import() {
 
 #[tokio::test]
 async fn proton_bridge_ca_certificate_still_checks_hostname() {
-    let (port, task) = imap_server_with_certificate(false, false, PROTON_BRIDGE_CERT).await;
+    let (port, task) = imap_server_with_certificate(false, false, proton_pem()).await;
     let error = imap::connect_with_settings(
         "localhost",
         port,
         credentials(),
-        &settings_with_certificate(ConnectionSecurity::Tls, PROTON_BRIDGE_CERT),
+        &settings_with_certificate(ConnectionSecurity::Tls, proton_pem()),
     )
     .await
     .unwrap_err();
@@ -1755,11 +1783,11 @@ async fn proton_bridge_ca_certificate_still_checks_hostname() {
 
 #[test]
 fn rejects_invalid_certificate_imports() {
-    assert!(net::tls::trusted_certificates(KEY).is_err());
-    assert!(net::tls::trusted_certificates(&format!("{CERT}\n{KEY}")).is_err());
+    assert!(net::tls::trusted_certificates(key_pem()).is_err());
+    assert!(net::tls::trusted_certificates(&format!("{}\n{}", cert_pem(), key_pem())).is_err());
     assert!(net::tls::trusted_certificates("not a certificate").is_err());
     assert!(net::tls::trusted_certificates(&"x".repeat(256 * 1024 + 1)).is_err());
-    assert_eq!(net::tls::trusted_certificates(CERT).unwrap().len(), 1);
+    assert_eq!(net::tls::trusted_certificates(cert_pem()).unwrap().len(), 1);
 }
 #[test]
 fn connection_settings_round_trip() {
@@ -1771,15 +1799,14 @@ fn connection_settings_round_trip() {
 
 #[tokio::test]
 async fn imported_certificate_still_checks_hostname() {
-    const WRONG: &str = include_str!("fixtures/tls/wrong-host.pem");
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let task = tokio::spawn(async move {
         let (tcp, _) = listener.accept().await.unwrap();
-        assert!(acceptor_for(WRONG).accept(tcp).await.is_err());
+        assert!(acceptor_for(wrong_pem()).accept(tcp).await.is_err());
     });
     let mut config = settings(ConnectionSecurity::Tls);
-    config.trusted_certificate_pem = WRONG.into();
+    config.trusted_certificate_pem = wrong_pem().into();
     let error = imap::connect_with_settings("127.0.0.1", port, credentials(), &config)
         .await
         .err()
@@ -1848,7 +1875,7 @@ async fn account_setup_tries_the_part_before_the_at_as_username() {
     let imap_task = tokio::spawn(async move {
         // The full address is rejected...
         let (tcp, _) = listener.accept().await.unwrap();
-        let mut stream = BufReader::new(acceptor_for(CERT).accept(tcp).await.unwrap());
+        let mut stream = BufReader::new(acceptor_for(cert_pem()).accept(tcp).await.unwrap());
         stream
             .write_all(b"* OK [CAPABILITY IMAP4rev1] ready\r\n")
             .await
@@ -1868,7 +1895,7 @@ async fn account_setup_tries_the_part_before_the_at_as_username() {
 
         // ...and the part before the @ works.
         let (tcp, _) = listener.accept().await.unwrap();
-        let mut stream = BufReader::new(acceptor_for(CERT).accept(tcp).await.unwrap());
+        let mut stream = BufReader::new(acceptor_for(cert_pem()).accept(tcp).await.unwrap());
         stream
             .write_all(b"* OK [CAPABILITY IMAP4rev1] ready\r\n")
             .await
@@ -1899,7 +1926,7 @@ async fn account_setup_tries_the_part_before_the_at_as_username() {
     let smtp_port = smtp_listener.local_addr().unwrap().port();
     let smtp_task = tokio::spawn(async move {
         let (tcp, _) = smtp_listener.accept().await.unwrap();
-        let mut stream = BufReader::new(acceptor_for(CERT).accept(tcp).await.unwrap());
+        let mut stream = BufReader::new(acceptor_for(cert_pem()).accept(tcp).await.unwrap());
         stream.write_all(b"220 localhost ESMTP\r\n").await.unwrap();
         assert!(line(&mut stream).await.starts_with("EHLO "));
         stream
@@ -1961,7 +1988,7 @@ async fn imap_mailbox_failure_prevents_saving_account() {
     let incoming_port = listener.local_addr().unwrap().port();
     let imap_task = tokio::spawn(async move {
         let (tcp, _) = listener.accept().await.unwrap();
-        let tls = acceptor_for(CERT).accept(tcp).await.unwrap();
+        let tls = acceptor_for(cert_pem()).accept(tcp).await.unwrap();
         let mut stream = BufReader::new(tls);
         stream
             .write_all(b"* OK [CAPABILITY IMAP4rev1] test IMAP ready\r\n")
@@ -2061,7 +2088,7 @@ async fn backup_import_preserves_transport_settings_and_rejects_private_keys() {
         config.settings.connection
     );
     config.email = "other@example.com".into();
-    config.settings.connection.trusted_certificate_pem = KEY.into();
+    config.settings.connection.trusted_certificate_pem = key_pem().into();
     assert!(core.import_account_configs(vec![config]).await.is_err());
     assert_eq!(core.list_accounts().await.unwrap().len(), 1);
 }
@@ -2183,7 +2210,7 @@ async fn smtp_signs_in_through_an_http_proxy() {
         proxy.port,
         "proxy-password",
     );
-    let mut config = smtp_config(587, ConnectionSecurity::None, CERT);
+    let mut config = smtp_config(587, ConnectionSecurity::None, cert_pem());
     config.id = 9_002;
     config.smtp_host = "smtp.example.test".into();
     smtp::test_connection(&config, &smtp::SmtpAuth::Password("bridge-password".into()))

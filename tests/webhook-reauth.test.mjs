@@ -18,7 +18,7 @@ async function setup(t) {
 	t.after(() => { delete globalThis.__mailflareNodeEnv; });
 	const token = await app.createSession(fixture.env, "u1");
 	const send = (handler, body, id = "x", method = "POST") => handler(new Request("http://localhost/api/webhooks", {
-		method, headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body),
+		method, headers: { "content-type": "application/json", cookie: `ep_session=${token}`, origin: "http://localhost" }, body: JSON.stringify(body),
 	}), { params: Promise.resolve({ id }) });
 	return { ...fixture, token, send };
 }

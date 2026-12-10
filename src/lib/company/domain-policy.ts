@@ -34,6 +34,17 @@ export function getDepartmentSubdomainLabel(emailOrHostname: string): string | n
 }
 
 /**
+ * An Official Holder is an administrator's own personal mailbox. Shared
+ * department inboxes are never Official Holders, even when an admin owns them.
+ */
+export function isOfficialHolder(input: {
+	role?: string | null;
+	mailboxType?: "personal" | "shared" | null;
+}): boolean {
+	return input.role === "admin" && (input.mailboxType ?? "personal") === "personal";
+}
+
+/**
  * Only Official Holders (admin personal mailboxes on the apex domain) may
  * enable `useAllDomains`. Subdomain and shared mailboxes stay strictly scoped
  * so department addresses like `mail@hr.clipsyncloud.com` never claim `@clipsyncloud.com`.
@@ -47,6 +58,24 @@ export function canUseAllDomainsPolicy(input: {
 	if (input.mailboxType === "shared") return false;
 	if (input.primaryHostname && !isApexHostname(input.primaryHostname)) return false;
 	return true;
+}
+
+/**
+ * The value stored for a new or updated mailbox. A client may opt out, but
+ * it cannot opt in: the server applies `canUseAllDomainsPolicy` on its own.
+ */
+export function resolvedUseAllDomains(input: {
+	requested?: boolean | null;
+	role?: string | null;
+	mailboxType?: "personal" | "shared" | null;
+	hostname: string;
+}): boolean {
+	if (input.requested === false) return false;
+	return canUseAllDomainsPolicy({
+		isOfficialHolder: isOfficialHolder(input),
+		mailboxType: input.mailboxType === "shared" ? "shared" : "personal",
+		primaryHostname: input.hostname,
+	});
 }
 
 /**

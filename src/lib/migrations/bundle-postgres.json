@@ -578,6 +578,23 @@
         "CREATE UNIQUE INDEX \"agent_escalations_message_idx\" ON \"agent_escalations\" USING btree (\"mailbox_id\",\"message_id\");",
         "CREATE INDEX \"agent_escalations_thread_idx\" ON \"agent_escalations\" USING btree (\"mailbox_id\",\"thread_id\");"
       ]
+    },
+    {
+      "name": "0027_email_branding.sql",
+      "statements": [
+        "CREATE TABLE \"domain_email_branding\" (\n\t\"domain_id\" text PRIMARY KEY NOT NULL,\n\t\"enabled\" boolean DEFAULT true NOT NULL,\n\t\"logo_url\" text,\n\t\"accent_color\" text,\n\t\"secondary_color\" text,\n\t\"background_color\" text,\n\t\"card_color\" text,\n\t\"wordmark\" text,\n\t\"footer_text\" text,\n\t\"footer_links\" text,\n\t\"legal_line\" text,\n\t\"disclosure_footer\" text,\n\t\"updated_at\" bigint NOT NULL\n);",
+        "ALTER TABLE \"domain_email_branding\" ADD CONSTRAINT \"domain_email_branding_domain_id_domains_id_fk\" FOREIGN KEY (\"domain_id\") REFERENCES \"public\".\"domains\"(\"id\") ON DELETE cascade ON UPDATE no action;",
+        "CREATE TABLE \"mailbox_email_branding\" (\n\t\"mailbox_id\" text PRIMARY KEY NOT NULL,\n\t\"enabled\" boolean,\n\t\"logo_url\" text,\n\t\"accent_color\" text,\n\t\"secondary_color\" text,\n\t\"background_color\" text,\n\t\"card_color\" text,\n\t\"wordmark\" text,\n\t\"footer_text\" text,\n\t\"footer_links\" text,\n\t\"legal_line\" text,\n\t\"disclosure_footer\" text,\n\t\"updated_at\" bigint NOT NULL\n);",
+        "ALTER TABLE \"mailbox_email_branding\" ADD CONSTRAINT \"mailbox_email_branding_mailbox_id_mailboxes_id_fk\" FOREIGN KEY (\"mailbox_id\") REFERENCES \"public\".\"mailboxes\"(\"id\") ON DELETE cascade ON UPDATE no action;",
+        "ALTER TABLE \"user_compose_preferences\" ADD COLUMN \"signature\" text;"
+      ]
+    },
+    {
+      "name": "0028_one_primary_admin.sql",
+      "statements": [
+        "UPDATE \"users\" SET \"is_primary_admin\" = false\nWHERE \"is_primary_admin\"\n\tAND \"id\" <> (\n\t\tSELECT \"id\" FROM \"users\"\n\t\tWHERE \"is_primary_admin\"\n\t\tORDER BY \"disabled\" ASC, \"created_at\" ASC, \"id\" ASC\n\t\tLIMIT 1\n\t);",
+        "CREATE UNIQUE INDEX \"users_one_primary_admin_idx\" ON \"users\" (\"is_primary_admin\") WHERE \"is_primary_admin\";"
+      ]
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { forwardedHop } from "@/lib/http/forwarded";
+import { forwardedHop, trustReverseProxy } from "@/lib/http/forwarded";
 import { getNodeEnv } from "@/lib/runtime";
 
 /**
@@ -22,7 +22,7 @@ export function expectedRequestOrigin(request: Request): string {
 		}
 	}
 	const host = request.headers.get("host")?.trim();
-	const trustProxy = ["1", "true", "yes"].includes((env.TRUST_PROXY ?? "").toLowerCase());
+	const trustProxy = trustReverseProxy(env.TRUST_PROXY);
 	const forwardedProto = trustProxy ? forwardedHop(request.headers.get("x-forwarded-proto"))?.toLowerCase() : undefined;
 	const protocol = forwardedProto === "https" ? "https:" : url.protocol;
 	try {
@@ -46,8 +46,7 @@ export function isSameOriginRequest(request: Request, expectedOrigin: string = e
 	return origin !== null && origin === expectedOrigin;
 }
 
-/** Call only after session authentication. Bearer tokens are not sent automatically by browsers. */
+/** Cookie sessions must come from this app. API keys never reach this check. */
 export function hasValidSessionMutationOrigin(request: Request, expectedOrigin?: string): boolean {
-	if (request.headers.get("Authorization")?.startsWith("Bearer ")) return true;
 	return isSameOriginRequest(request, expectedOrigin);
 }

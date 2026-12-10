@@ -4,13 +4,22 @@
 
 :root {
 	--color-neutral-500: #64748b;
-	--background: #f4f6fa;
+	--background: #e6edf6;
 	--foreground: #0f172a;
 	--card: #ffffff;
 	--muted: #eef2f8;
 	--border: #e2e8f0;
 	--primary: #2563eb;
 	--primary-foreground: #ffffff;
+	--canvas: #e6edf6;
+	--rail: #101828;
+	--rail-fg: #e8eef8;
+	--rail-muted: #9fb0c7;
+	--rail-hover: rgba(255, 255, 255, 0.08);
+	--rail-active: rgba(255, 255, 255, 0.14);
+	--rail-border: rgba(255, 255, 255, 0.12);
+	--accent: #2563eb;
+	--accent-strong: #1d4ed8;
 }
 
 @theme inline {
@@ -239,7 +248,9 @@ button {
    instead of dimming it. */
 .dark {
 	color-scheme: dark;
-	--background: #0f1117;
+	--canvas: #0c1018;
+	--rail: #070b14;
+	--background: #0c1018;
 	--foreground: #f1f5f9;
 	--card: #161922;
 	--muted: #1e2330;
@@ -498,7 +509,8 @@ button {
 .dark .bg-pink-600 { background-color: oklch(59.2% 0.249 0.584); }
 .dark .bg-orange-600 { background-color: oklch(64.6% 0.222 41.116); }
 /* Fixed-hex backgrounds (page, panels) and their hover: variants (inbox rows, mailbox selector) */
-.dark .bg-\[\#f6f8fc\], .dark .bg-\[\#f7f9fc\] { background-color: #0f1117; }
+.bg-\[\#f6f8fc\], .bg-\[\#f7f9fc\] { background-color: var(--canvas); }
+.dark .bg-\[\#f6f8fc\], .dark .bg-\[\#f7f9fc\] { background-color: var(--canvas); }
 .dark .bg-\[\#f2f6fc\], .dark .bg-\[\#f1f4fa\], .dark .bg-\[\#f0f3f9\] { background-color: #161922; }
 .dark .bg-\[\#eef3fb\], .dark .bg-\[\#eaf1fb\], .dark .bg-\[\#e6ecf6\] { background-color: #1e2433; }
 .dark .hover\:bg-\[\#f2f6fc\]:hover,
@@ -528,4 +540,57 @@ button {
 	padding-right: env(safe-area-inset-right);
 	padding-bottom: env(safe-area-inset-bottom);
 	padding-left: env(safe-area-inset-left);
+}
+
+/* Navigation rail. Shared by mail, admin, Drive and calendar so the product
+   reads as one app instead of a Gmail-colored page with a bolted-on banner. */
+.app-rail {
+	background: var(--rail);
+	color: var(--rail-fg);
+}
+.app-nav-item {
+	color: var(--rail-fg);
+}
+.app-nav-item:hover {
+	background: var(--rail-hover);
+}
+.app-nav-item-active,
+.app-nav-item-active:hover {
+	background: var(--rail-active);
+	color: #fff;
+}
+.app-nav-item-drop {
+	background: var(--rail-hover);
+	box-shadow: inset 0 0 0 1px var(--rail-border);
+}
+.app-nav-compose,
+.app-nav-compose:hover {
+	background: var(--accent);
+	color: #fff;
+}
+.app-nav-compose:hover {
+	background: var(--accent-strong);
+}
+.app-rail :is(.text-neutral-900, .text-neutral-800, .text-neutral-700, .text-neutral-600, .text-blue-700, .text-blue-800, .text-blue-900, .text-blue-950) {
+	color: var(--rail-fg);
+}
+.app-rail :is(.text-neutral-500, .text-neutral-400) {
+	color: var(--rail-muted);
+}
+.app-rail :is(.hover\:bg-neutral-200\/60:hover, .hover\:bg-stone-200\/60:hover, .hover\:bg-neutral-200:hover, .hover\:bg-neutral-100:hover, .hover\:bg-blue-50:hover, .hover\:bg-blue-50\/80:hover) {
+	background-color: var(--rail-hover);
+}
+.app-rail .bg-blue-100 {
+	background-color: var(--rail-active);
+	color: #fff;
+}
+.app-rail :is(.bg-white, kbd) {
+	background-color: rgba(255, 255, 255, 0.08);
+	color: var(--rail-fg);
+	border-color: transparent;
+}
+.app-rail hr,
+.app-rail .border-neutral-200,
+.app-rail .border-neutral-200\/70 {
+	border-color: var(--rail-border);
 }

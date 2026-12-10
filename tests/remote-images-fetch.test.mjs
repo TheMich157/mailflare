@@ -70,7 +70,7 @@ test("a valid image ignores restrictive upstream response headers", async () => 
 	const result = await fetchRemoteImage("https://images.example/photo.png", {
 		resolveHost: async () => ["93.184.216.34"],
 		fetch: async (url, init) => {
-			calls.push({ url: url.href, init });
+			calls.push({ url: String(url), init });
 			return new Response(png, { headers: { "Content-Type": "image/png", "Cross-Origin-Resource-Policy": "same-origin" } });
 		},
 	});
@@ -78,6 +78,8 @@ test("a valid image ignores restrictive upstream response headers", async () => 
 	assert.deepEqual(result.body, png);
 	assert.equal("headers" in result, false);
 	assert.equal(calls[0].init.redirect, "manual");
+	assert.equal(new URL(calls[0].url).hostname, "93.184.216.34");
+	assert.equal(new Headers(calls[0].init.headers).get("host"), "images.example");
 	assert.equal(new Headers(calls[0].init.headers).has("cookie"), false);
 	assert.equal(new Headers(calls[0].init.headers).has("authorization"), false);
 });
@@ -145,9 +147,9 @@ test("redirect count is capped", async () => {
 		fetchRemoteImage("https://images.example/loop", {
 		resolveHost: async () => ["93.184.216.34"],
 			maxRedirects: 3,
-			fetch: async (url) => {
+			fetch: async () => {
 				calls += 1;
-				return new Response(null, { status: 302, headers: { Location: url.href } });
+				return new Response(null, { status: 302, headers: { Location: "https://images.example/loop" } });
 			},
 		}),
 		(error) => error.code === "too_many_redirects",

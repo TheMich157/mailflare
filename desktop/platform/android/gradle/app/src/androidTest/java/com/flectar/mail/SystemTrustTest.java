@@ -28,8 +28,9 @@ import org.junit.runner.RunWith;
 @RunWith(AndroidJUnit4.class)
 public final class SystemTrustTest {
     /**
-     * The self-signed certificate of the core's TLS tests
-     * (crates/flectar-mail-core/tests/fixtures/tls/server.pem), valid until 2126.
+     * A self-signed localhost certificate, kept here as a public sample of a
+     * certificate the platform does not trust. The tests generate their own
+     * keys and do not read a private key from the repository.
      */
     private static final String SELF_SIGNED =
             "MIIDJDCCAgygAwIBAgIUZKDDvOME4AolHtU3h+AWlKS8pP8wDQYJKoZIhvcNAQELBQAwFDESMBAG"

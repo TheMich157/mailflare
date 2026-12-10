@@ -1,3 +1,4 @@
+import { parseFragment } from "parse5";
 import { SOURCE_CODE_URL } from "@/lib/source-code";
 import type { ComposeBrandedInput, ComposeBrandedResult, EmailBrand, EmailBrandInput, EmailBrandLink } from "./branded-layout-types";
 
@@ -133,14 +134,17 @@ export function selectOutboundSignature(input: {
 }
 
 const ALLOWED_TAGS = new Set(["a", "b", "strong", "i", "em", "u", "s", "br", "p", "div", "span", "ul", "ol", "li", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "img", "table", "thead", "tbody", "tr", "td", "th", "hr", "pre", "code"]);
+const VOID_TAGS = new Set(["br", "hr", "img"]);
+/** These elements and everything inside them are discarded. A regex that only matches a tag when whitespace follows its name leaves `<img/src>` and `<a/href>` in the mail. */
+const DROPPED_TAGS = new Set(["script", "style", "iframe", "object", "embed", "noscript", "form", "svg", "math", "textarea", "select", "button", "link", "meta", "base", "frame", "frameset", "applet", "template", "title"]);
 
-function parseAttrs(raw: string): Array<[string, string]> {
-	const attrs: Array<[string, string]> = [];
-	const re = /([^\s=\/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+)))?/g;
-	let match: RegExpExecArray | null;
-	while ((match = re.exec(raw))) attrs.push([match[1].toLowerCase(), match[2] ?? match[3] ?? match[4] ?? ""]);
-	return attrs;
-}
+type HtmlNode = {
+	nodeName: string;
+	tagName?: string;
+	value?: string;
+	attrs?: { name: string; value: string }[];
+	childNodes?: HtmlNode[];
+};
 
 function safeLink(value: string): string | null {
 	const decoded = decodeEntities(value).replace(/[\u0000-\u001f\s]+/g, "");
@@ -166,38 +170,48 @@ function safeImage(value: string): string | null {
 	}
 }
 
-/** Drops scripts, event handlers, and any image that is not https (or a cid: attachment). */
-export function sanitizeEmailFragment(html: string): string {
-	let source = html.replace(/<!--[\s\S]*?-->/g, "");
-	for (let pass = 0; pass < 4; pass += 1) {
-		const next = source.replace(/<(script|style|iframe|object|embed|noscript|form|svg|math|textarea|select|button|link|meta|base)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
-		source = next === source ? source : next;
-		if (next === source) break;
-	}
-	source = source.replace(/<\/?(script|style|iframe|object|embed|noscript|form|svg|math|textarea|select|button|link|meta|base)\b[^>]*>/gi, "");
-	return source.replace(/<\/?([a-zA-Z0-9]+)(\s[^<>]*)?>/g, (full, rawName: string, rawAttrs: string | undefined) => {
-		const name = rawName.toLowerCase();
-		if (!ALLOWED_TAGS.has(name)) return "";
-		if (full.startsWith("</")) return name === "br" || name === "hr" ? "" : `</${name}>`;
-		if (name === "br" || name === "hr") return `<${name}>`;
-		const parts: string[] = [];
-		for (const [key, value] of parseAttrs(rawAttrs ?? "")) {
-			if (key.startsWith("on") || key === "style" || key === "srcset" || key === "class" || key === "id" || key.startsWith("data-")) continue;
-			if (name === "a" && key === "href") {
-				const href = safeLink(value);
-				if (href) parts.push(`href="${escapeHtml(href)}"`);
-			} else if (name === "img" && key === "src") {
-				const src = safeImage(value);
-				if (src) parts.push(`src="${escapeHtml(src)}"`);
-			} else if (name === "img" && key === "alt") {
-				parts.push(`alt="${escapeHtml(decodeEntities(value).slice(0, 200))}"`);
-			} else if ((key === "width" || key === "height") && /^\d{1,4}$/.test(value)) {
-				parts.push(`${key}="${value}"`);
-			}
+function safeAttributes(name: string, attrs: { name: string; value: string }[]): string {
+	const parts: string[] = [];
+	for (const attr of attrs) {
+		const key = attr.name.toLowerCase();
+		if (key.startsWith("on") || key === "style" || key === "srcset" || key === "class" || key === "id" || key.startsWith("data-")) continue;
+		if (name === "a" && key === "href") {
+			const href = safeLink(attr.value);
+			if (href) parts.push(`href="${escapeHtml(href)}"`);
+		} else if (name === "img" && key === "src") {
+			const src = safeImage(attr.value);
+			if (src) parts.push(`src="${escapeHtml(src)}"`);
+		} else if (name === "img" && key === "alt") {
+			parts.push(`alt="${escapeHtml(attr.value.slice(0, 200))}"`);
+		} else if ((key === "width" || key === "height") && /^\d{1,4}$/.test(attr.value)) {
+			parts.push(`${key}="${attr.value}"`);
 		}
-		if (name === "a" && parts.some((part) => part.startsWith("href="))) parts.push('target="_blank"', 'rel="noopener noreferrer"');
-		return `<${name}${parts.length ? ` ${parts.join(" ")}` : ""}>`;
-	});
+	}
+	if (name === "a" && parts.some((part) => part.startsWith("href="))) parts.push('target="_blank"', 'rel="noopener noreferrer"');
+	return parts.length ? ` ${parts.join(" ")}` : "";
+}
+
+function serializeNode(node: HtmlNode): string {
+	if (node.nodeName === "#text") return escapeHtml(node.value ?? "");
+	if (node.nodeName !== node.tagName || !node.tagName) return "";
+	const name = node.tagName.toLowerCase();
+	if (DROPPED_TAGS.has(name)) return "";
+	const inner = (node.childNodes ?? []).map(serializeNode).join("");
+	if (!ALLOWED_TAGS.has(name)) return inner;
+	const attrs = safeAttributes(name, node.attrs ?? []);
+	if (VOID_TAGS.has(name)) return `<${name}${attrs}>`;
+	return `<${name}${attrs}>${inner}</${name}>`;
+}
+
+/**
+ * Keeps the small set of tags a signature, footer or quoted fragment may carry.
+ * The HTML parser, not a tag regex, decides where a tag starts, so
+ * `<img/src=x onerror=...>` and `<a/href="javascript:...">` are elements and lose
+ * the event handler and the script URL.
+ */
+export function sanitizeEmailFragment(html: string): string {
+	const fragment = parseFragment(html) as unknown as HtmlNode;
+	return (fragment.childNodes ?? []).map(serializeNode).join("");
 }
 
 function linkifyEscaped(escaped: string): string {
@@ -299,7 +313,7 @@ function renderHtml(input: { body: string; quoted: string | null; brand: EmailBr
 		? `<img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(logoAlt)}" width="36" height="36" style="display:block;border:0;border-radius:10px;outline:none;text-decoration:none;object-fit:cover;">`
 		: "";
 	const links = brand.footerLinks.map((link) => `<a href="${escapeHtml(link.href)}" style="color:${page.muted};text-decoration:none;">${escapeHtml(link.label)}</a>`).join(' <span style="opacity:0.45;">&middot;</span> ');
-	const footerBits = [links || adminHtml(brand.footerText), adminHtml(brand.legalLine), adminHtml(brand.disclosureFooter)].filter(Boolean);
+	const footerBits = [links || adminHtml(brand.footerText), adminHtml(brand.legalLine), adminHtml(brand.disclosureFooter), `<a href="${escapeHtml(SOURCE_CODE_URL)}" style="color:${page.muted};text-decoration:underline;">Source code</a>`].filter(Boolean);
 	const quote = input.quoted
 		? `${BRAND_QUOTE_START}<div class="mailflare-quote" ${QUOTE_ATTRIBUTE}="1" style="margin-top:16px;border-left:3px solid ${brand.accentColor};padding:4px 0 4px 12px;color:${page.muted};font-size:13px;line-height:1.5;">${sanitizeEmailFragment(unwrapBranded(input.quoted))}</div>${BRAND_QUOTE_END}`
 		: "";

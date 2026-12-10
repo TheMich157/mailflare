@@ -159,7 +159,17 @@ impl ClientBuilder {
     ///
     /// [Read more in the reqwest docs](https://docs.rs/reqwest/latest/reqwest/struct.ClientBuilder.html#method.danger_accept_invalid_certs)
     pub fn accept_invalid_certs(mut self, accept_invalid_certs: bool) -> Self {
-        self.accept_invalid_certs = accept_invalid_certs;
+        // Release builds always verify TLS. The flag cannot disable it there,
+        // including the websocket verifier, which is compiled out of release.
+        #[cfg(debug_assertions)]
+        {
+            self.accept_invalid_certs = accept_invalid_certs;
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            let _ = accept_invalid_certs;
+            self.accept_invalid_certs = false;
+        }
         self
     }
 

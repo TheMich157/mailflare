@@ -19,7 +19,9 @@ export async function prepareSetup(): Promise<{ ok: boolean; data: SetupPreparat
 export async function getSetupStatus(): Promise<SetupStatus> {
 	const res = await fetch("/api/setup/status");
 	const data = (await readResponseJson(res)) as SetupStatus;
-	if (!res.ok || typeof data.hasAdminAccount !== "boolean") throw new Error(data.error ?? "Could not load setup status");
+	if (!res.ok) throw new Error(data.error ?? "Could not load setup status");
+	if (data.ready === true) return { ready: true, hasAdminAccount: true, hasPrimaryDomain: true, primaryDomain: null };
+	if (typeof data.hasAdminAccount !== "boolean") throw new Error(data.error ?? "Could not load setup status");
 	return data;
 }
 

@@ -82,7 +82,11 @@ function toIsoDate(value: Date | string | number | null | undefined): string {
 	return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
 }
 
-export async function listCompanyDirectory(env: CloudflareEnv, query = ""): Promise<CompanyDirectoryEntry[]> {
+export async function listCompanyDirectory(
+	env: CloudflareEnv,
+	query = "",
+	options: { includeDiscordIds?: boolean } = {},
+): Promise<CompanyDirectoryEntry[]> {
 	const db = getDb(env);
 	const [metaMap, userRows, mailboxRows, aliasRows] = await Promise.all([
 		readDirectoryMetaMap(env),
@@ -187,6 +191,10 @@ export async function listCompanyDirectory(env: CloudflareEnv, query = ""): Prom
 			hasAvatar: false,
 			avatarUrl: null,
 		});
+	}
+
+	if (!options.includeDiscordIds) {
+		for (const entry of entries) entry.discordUserId = "";
 	}
 
 	const q = query.trim().toLowerCase();

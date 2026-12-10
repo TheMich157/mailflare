@@ -43,27 +43,21 @@ function headerValue(headers: { name: string; value: string }[], name: string): 
 }
 
 /**
- * The verdicts and connecting IP SES recorded in the headers it prepended (Resend receives through SES too).
- * Without an `X-SES-Receipt` in that leading run nothing is trusted.
+ * Raw bytes are not a provider verdict. A sender can prepend `X-SES-Receipt` and
+ * `Authentication-Results: amazonses.com` and this used to treat that block as PASS.
+ * Resend passes `email.authentication` and SES passes the SNS receipt; both arrive
+ * as `verdicts` on intake. This stays for callers that still ask, and it never
+ * promotes a header the message itself carried.
  */
 export function readSesTrace(raw: ArrayBuffer): ProviderTrace {
-	const leading = readSesHeaders(raw);
-	if (!leading) return {};
-	const verdicts: ProviderVerdicts = {};
-	const results = headerValue(leading, "authentication-results");
-	if (results && /^amazonses\.com\s*;/i.test(results)) {
-		for (const method of ["spf", "dkim", "dmarc"] as const) {
-			const value = results.match(new RegExp(`(?:^|[;\\s])${method}=([a-z]+)`, "i"))?.[1];
-			if (value) verdicts[method] = value.toUpperCase();
-		}
-	}
-	const spam = headerValue(leading, "x-ses-spam-verdict");
-	const virus = headerValue(leading, "x-ses-virus-verdict");
-	if (spam) verdicts.spam = spam.toUpperCase();
-	if (virus) verdicts.virus = virus.toUpperCase();
-	const received = headerValue(leading, "received");
-	const senderIp = received ? extractSenderIp({ received }) ?? undefined : undefined;
-	return { verdicts: Object.keys(verdicts).length ? verdicts : undefined, senderIp };
+	void raw.byteLength;
+	return {};
+}
+
+/** Every Authentication-Results value, in order, for the Cloudflare trust check. Not an SES verdict. */
+export function readAuthenticationResultsHeader(raw: ArrayBuffer): Record<string, string> {
+	const values = readHeaderLines(raw).filter((header) => header.name === "authentication-results").map((header) => header.value);
+	return values.length ? { "authentication-results": values.join(", ") } : {};
 }
 
 /** Split an Authentication-Results value on semicolons outside comment parentheses. */

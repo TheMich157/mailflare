@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { authFetch } from "@/lib/auth/client";
+import { StepUpDialog } from "@/components/settings/step-up-dialog";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { defaultTranslator } from "@/lib/i18n/utils";
 import { AccountAliases } from "./account-aliases";
@@ -73,6 +74,7 @@ export default function AccountsPage() {
 	const [deleteOpen, setDeleteOpen] = useState(false);
 	const [restoringId, setRestoringId] = useState<string | null>(null);
 	const [mintingId, setMintingId] = useState<string | null>(null);
+	const [mintTarget, setMintTarget] = useState<Account | null>(null);
 	const [mintedFlectar, setMintedFlectar] = useState<{ email: string; sessionUrl: string; appPassword: string } | null>(null);
 	const [copiedField, setCopiedField] = useState<string | null>(null);
 	const [sharedMailboxes, setSharedMailboxes] = useState<SharedMailboxRow[]>([]);
@@ -171,16 +173,33 @@ export default function AccountsPage() {
 		} catch {}
 	}
 
-	async function mintFlectarKey(account: Account) {
+	function mintFlectarKey(account: Account) {
+		if (account.role === "admin" && account.id !== currentUser?.id) {
+			setMessage("An admin can only mint their own Flectar Mail key.");
+			return;
+		}
+		setMessage(null);
+		setMintTarget(account);
+	}
+
+	async function mintFlectarKeyAfterStepUp(stepUpToken: string) {
+		const account = mintTarget;
+		if (!account) return;
 		setMintingId(account.id);
 		setMessage(null);
 		try {
-			const response = await authFetch(`/api/accounts/${account.id}/flectar-key`, { method: "POST" });
+			const response = await authFetch(`/api/accounts/${account.id}/flectar-key`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ stepUpToken }),
+			});
 			const data = (await response.json()) as { jmap?: { email: string; sessionUrl: string; appPassword: string }; error?: string };
 			if (!response.ok || !data.jmap) throw new Error(data.error ?? "Failed to mint Flectar Mail key");
+			setMintTarget(null);
 			setMintedFlectar(data.jmap);
 		} catch (error) {
 			setMessage(error instanceof Error ? error.message : "Failed to mint Flectar Mail key");
+			return true;
 		} finally {
 			setMintingId(null);
 		}
@@ -293,14 +312,14 @@ export default function AccountsPage() {
 				</div>
 			)}
 		</div>
-		<div className="rounded-2xl border border-blue-200/80 bg-gradient-to-r from-blue-50/90 to-indigo-50/70 p-4 dark:border-blue-500/25 dark:from-blue-950/35 dark:to-indigo-950/25">
+		<div className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm">
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-				<div className="space-y-1">
-					<div className="flex items-center gap-2">
-						<span className="inline-flex items-center rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white">Flectar Mail Ready</span>
-						<h2 className="text-sm font-semibold text-neutral-900">Company Native Desktop Client (~20 MB RAM)</h2>
+				<div className="min-w-0 space-y-1">
+					<div className="flex flex-wrap items-center gap-2">
+						<span className="inline-flex items-center rounded-full bg-[#101828] px-2 py-0.5 text-[11px] font-semibold text-white">Flectar Mail</span>
+						<h2 className="text-sm font-semibold text-neutral-900">Desktop client for these accounts</h2>
 					</div>
-					<p className="text-xs text-neutral-600">Click <strong>Flectar Key</strong> on any account below to mint a JMAP app password, or manage all company accounts directly inside Flectar Mail (Settings → Company Mail).</p>
+					<p className="text-xs leading-5 text-neutral-600">Mint a <strong>Flectar Key</strong> on a profile below, then sign the desktop app in with that JMAP password. Department inboxes stay on their own subdomain.</p>
 				</div>
 				<div className="flex flex-wrap items-center gap-2">
 					<Button type="button" variant="outline" size="sm" className="h-8 rounded-lg text-xs" onClick={() => copyText("jmap-url", jmapUrl)}>{copiedField === "jmap-url" ? "Copied JMAP URL" : "Copy JMAP URL"}</Button>
@@ -537,5 +556,16 @@ export default function AccountsPage() {
 			<AccountAliases domains={aliasDomains} domainId={domainId} username={username} useAllDomains={accountTier === "official_holder" ? useAllDomains : false} onUseAllDomainsChange={setUseAllDomains} showUseAllDomains={accountTier === "official_holder"} aliases={aliases} onAliasesChange={setAliases} />
 			{message && <p role="alert" className="text-sm text-red-600">{message}</p>}<Button type="submit" disabled={saving || !apexDomain || (accountTier === "department_staff" && !staffSubdomain.trim())}>{saving ? "Provisioning…" : (accountTier === "official_holder" ? "Create Official Holder" : "Create Staff Profile")}</Button>
 		</fieldset></form></DialogContent></Dialog>
+		<StepUpDialog
+			open={!!mintTarget}
+			hasPassword
+			hasPasskey
+			action="admin.app_password"
+			targetUserId={mintTarget?.id}
+			title="Mint a Flectar Mail key"
+			description="Confirm it is you. The key is shown once and keeps working after you sign out."
+			onOpenChange={(open) => { if (!open) setMintTarget(null); }}
+			onAuthorized={mintFlectarKeyAfterStepUp}
+		/>
 	</div>;
 }

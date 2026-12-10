@@ -49,7 +49,7 @@ async function fixture(t) {
 	for (const id of ["owner", "manager"]) sessions.set(id, await createSession(env, id));
 	const post = (actor, mailboxId) => importRoute.POST(new Request("https://mail.test/api/import/contacts", {
 		method: "POST",
-		headers: { Authorization: `Bearer ${sessions.get(actor)}`, "Content-Type": "application/json" },
+		headers: { Cookie: `ep_session=${sessions.get(actor)}`, Origin: "https://mail.test", "Content-Type": "application/json" },
 		body: JSON.stringify({ mailboxId, format: "vcard", items: [{ vcard: "BEGIN:VCARD\nVERSION:3.0\nFN:Jane Doe\nEMAIL:jane@x.test\nTEL:+1 555 0100\nEND:VCARD", hasPhoto: false }] }),
 	}));
 	return { post, sql };
