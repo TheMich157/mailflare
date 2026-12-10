@@ -9,8 +9,8 @@
 # The feature graphic is set in Flectar's brand fonts, which stay in the
 # private flectar.com repository and never enter this one. The render reads
 # them from a checkout of it, FLECTAR_SITE or else flectar.com next to the
-# main checkout of this repository. Without one, the script renders the
-# screenshots and leaves the feature graphic as it is.
+# main checkout of this repository. Without one, the script draws the public
+# graphic instead: the app icon and Google Sans, with no mailbox on it.
 #
 # Needs Cargo, which builds the app to draw the open message the way its
 # reader does, slint-viewer 1.19 or newer, jq, resvg (cargo install resvg)
@@ -183,18 +183,22 @@ shot 4-contacts light
 shot 5-inbox-dark dark
 
 # The brand fonts are copied for the render only and leave with the
-# temporary directory.
+# temporary directory. Without them, the public graphic still has to be
+# written: Play's check refuses a listing that has no feature graphic.
+graphic="$temporary_dir/graphic"
+mkdir -p "$graphic/fonts"
+cp "$repo_dir/resources/app-icon/flectar-mail-masked.svg" "$graphic/icon.svg"
 if [[ "$feature_graphic" == true ]]; then
-  graphic="$temporary_dir/graphic"
-  mkdir -p "$graphic/fonts"
   cp "$store_dir/feature-graphic.html" "$temporary_dir/1-inbox/screen.png" "$graphic/"
-  cp "$repo_dir/resources/app-icon/flectar-mail-masked.svg" "$graphic/icon.svg"
   cp "$brand_fonts/FlectarSerif-Regular.woff2" "$brand_fonts/FlectarGrotesk-VF.woff2" "$graphic/fonts/"
   echo "Rendering the feature graphic"
   capture "$graphic/feature-graphic.html" 1024 500 1 "$temporary_dir/feature-graphic.png"
-  python3 "$repo_dir/scripts/png-opaque.py" "$temporary_dir/feature-graphic.png" "$images_dir/featureGraphic.png"
 else
-  echo "Left the feature graphic as it is, since its brand fonts need a flectar.com checkout (FLECTAR_SITE)" >&2
+  cp "$store_dir/feature-graphic-public.html" "$graphic/feature-graphic.html"
+  cp "$google_sans" "$graphic/GoogleSansFlex.ttf"
+  echo "Rendering the feature graphic with Google Sans"
+  capture "$graphic/feature-graphic.html" 1024 500 1 "$temporary_dir/feature-graphic.png"
 fi
+python3 "$repo_dir/scripts/png-opaque.py" "$temporary_dir/feature-graphic.png" "$images_dir/featureGraphic.png"
 
 python3 "$repo_dir/scripts/check-store-listing.py"
