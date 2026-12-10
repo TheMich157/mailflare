@@ -3,7 +3,6 @@ import { isReportAddressReserved } from "@/lib/deliverability/report-address";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { domains, mailboxAliases, mailboxes, users } from "@/db/schema";
-import { getApexPolicyError } from "@/lib/company/domain-policy";
 import { requireUser } from "@/lib/auth/cookies";
 import { getEnv } from "@/lib/cloudflare";
 import { deleteEmailRoutingRuleForAddress, ensureEmailRoutingRuleToWorker } from "@/lib/cloudflare-api";
@@ -111,16 +110,7 @@ export async function GET(request: Request, { params }: MailboxRouteParams) {
 			: Promise.resolve([]),
 	]);
 
-	const allowedDomains = availableDomains.filter(
-		(d) =>
-			!getApexPolicyError({
-				hostname: d.hostname,
-				isOfficialHolder: mailbox.ownerRole === "admin",
-				mailboxType: mailbox.type as "personal" | "shared",
-			}),
-	);
-
-	return NextResponse.json({ aliases, availableDomains: allowedDomains });
+	return NextResponse.json({ aliases, availableDomains });
 }
 
 export async function POST(request: Request, { params }: MailboxRouteParams) {
@@ -149,12 +139,6 @@ export async function POST(request: Request, { params }: MailboxRouteParams) {
 				.limit(1)
 		: [];
 	if (!domain) return NextResponse.json({ error: "Domain not found" }, { status: 404 });
-	const apexPolicyError = getApexPolicyError({
-		hostname: domain.hostname,
-		isOfficialHolder: mailbox.ownerRole === "admin",
-		mailboxType: mailbox.type as "personal" | "shared",
-	});
-	if (apexPolicyError) return NextResponse.json({ error: apexPolicyError }, { status: 403 });
 
 	// Routing matches normalized local parts, so conflicts must too: an alias
 	// that only differs by dots or a +suffix would shadow or be shadowed.

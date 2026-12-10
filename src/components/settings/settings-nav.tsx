@@ -21,7 +21,7 @@ export function SettingsNav() {
 	const currentLabel = t(currentItem?.labelKey ?? "settings.nav.settings");
 
 	return (
-		<SectionNavSheet title={t("settings.nav.menu")} label={currentLabel} className="w-full px-4 py-4 md:min-h-full md:w-64 md:border-r md:border-blue-100/70 md:py-10">
+		<SectionNavSheet title={t("settings.nav.menu")} label={currentLabel} className="w-full px-4 py-4 md:min-h-full md:w-64 md:border-l md:border-neutral-200 md:py-8">
 			<div className="sticky top-6 space-y-7">
 				{sections.map((section) => (
 					<div key={section.labelKey} className="space-y-3">
@@ -37,10 +37,10 @@ export function SettingsNav() {
 										href={item.href}
 										aria-current={active ? "page" : undefined}
 										className={cn(
-											"block rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
+											"block rounded-xl px-3 py-1.5 text-sm font-medium transition-colors",
 											active
-												? "bg-blue-100 text-blue-900"
-												: "text-neutral-600 hover:bg-white/70 hover:text-neutral-900",
+												? "bg-blue-600 text-white"
+												: "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900",
 										)}
 									>
 										{t(item.labelKey)}

@@ -31,13 +31,15 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 	const domainOwnerIds = domainOwnerIdsForAdmin(actor);
 	const primaryDomain = await getDomainForAdmin(db, actor, input.domainId);
 	if (!primaryDomain) return NextResponse.json({ error: "Domain not found" }, { status: 404 });
-	const apexPolicyError = getApexPolicyError({
-		hostname: primaryDomain.hostname,
-		isOfficialHolder: input.role === "admin",
-		mailboxType: "personal",
-	});
-	if (apexPolicyError) {
-		return NextResponse.json({ error: apexPolicyError }, { status: 403 });
+	if (input.companyPolicy) {
+		const apexPolicyError = getApexPolicyError({
+			hostname: primaryDomain.hostname,
+			isOfficialHolder: input.role === "admin",
+			mailboxType: "personal",
+		});
+		if (apexPolicyError) {
+			return NextResponse.json({ error: apexPolicyError }, { status: 403 });
+		}
 	}
 	const username = input.username.toLowerCase().trim();
 	const email = `${username}@${primaryDomain.hostname}`;
@@ -50,7 +52,7 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 		if (!domain || (index > 0 && domain.status !== "active")) {
 			return NextResponse.json({ error: "Choose an active alias domain owned by this admin account" }, { status: 400 });
 		}
-		if (index > 0) {
+		if (index > 0 && input.companyPolicy) {
 			const aliasApexError = getApexPolicyError({
 				hostname: domain.hostname,
 				isOfficialHolder: input.role === "admin",
@@ -85,13 +87,13 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 
 	const userId = newId("usr");
 	const mailboxId = newId("mbx");
-	const effectiveUseAllDomains = canUseAllDomainsPolicy({
+	const effectiveUseAllDomains = input.companyPolicy && !canUseAllDomainsPolicy({
 		isOfficialHolder: input.role === "admin",
 		mailboxType: "personal",
 		primaryHostname: primaryDomain.hostname,
 	})
-		? input.useAllDomains
-		: false;
+		? false
+		: input.useAllDomains;
 	const mailbox = { id: mailboxId, userId, domainId: primaryDomain.id, localPart: username, displayName: username, useAllDomains: effectiveUseAllDomains };
 	const changes: CfEmailRoutingRuleChange[] = [];
 	let inserted = false;

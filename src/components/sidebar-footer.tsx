@@ -19,7 +19,7 @@ export function SidebarFooter() {
         <button
           type="button"
           onClick={openHelpModal}
-          className="flex items-center justify-between w-full px-2.5 py-1.5 text-xs text-neutral-500 hover:text-neutral-800 hover:bg-neutral-200/60 rounded-lg transition-colors"
+          className="app-nav-item flex items-center justify-between w-full px-2.5 py-1.5 text-xs rounded-lg transition-colors"
         >
           <span className="flex items-center gap-1.5">
             <Keyboard className="w-3.5 h-3.5 text-neutral-400" />
@@ -40,7 +40,9 @@ export function SidebarFooter() {
 export function PoweredBy({ className = "px-1" }: { className?: string }) {
 	const { t } = useLanguage();
 	return (
-      <p className={`${className} text-[11px] text-neutral-500`}>
+      <p className={`${className} text-[11px] leading-4 text-[var(--rail-muted)]`}>
+        Flectar Mail
+        <span className="mx-1" aria-hidden="true">·</span>
         {t("navigation.poweredBy")} Mailflare v{packageJson.version}
       </p>
 	);

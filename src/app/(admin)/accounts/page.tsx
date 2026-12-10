@@ -146,6 +146,7 @@ export default function AccountsPage() {
 					localPart: (deptLocalPart.trim() || "mail").toLowerCase(),
 					displayName: deptDisplayName.trim() || deptSubdomain.trim() || deptLocalPart.trim(),
 					type: "shared",
+					companyPolicy: true,
 				}),
 			});
 			const data = (await response.json()) as { error?: unknown };
@@ -226,6 +227,7 @@ export default function AccountsPage() {
 					password,
 					role: effectiveRole,
 					useAllDomains: isOfficial ? useAllDomains : false,
+					companyPolicy: true,
 					aliases: aliases.map(({ domainId, localPart }) => ({ domainId, localPart })),
 				}),
 			});
@@ -293,14 +295,14 @@ export default function AccountsPage() {
 				</div>
 			)}
 		</div>
-		<div className="rounded-2xl border border-blue-200/80 bg-gradient-to-r from-blue-50/90 to-indigo-50/70 p-4 dark:border-blue-500/25 dark:from-blue-950/35 dark:to-indigo-950/25">
+		<div className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm">
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-				<div className="space-y-1">
-					<div className="flex items-center gap-2">
-						<span className="inline-flex items-center rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white">Flectar Mail Ready</span>
-						<h2 className="text-sm font-semibold text-neutral-900">Company Native Desktop Client (~20 MB RAM)</h2>
+				<div className="min-w-0 space-y-1">
+					<div className="flex flex-wrap items-center gap-2">
+						<span className="inline-flex items-center rounded-full bg-[#101828] px-2 py-0.5 text-[11px] font-semibold text-white">Flectar Mail</span>
+						<h2 className="text-sm font-semibold text-neutral-900">Desktop client for these accounts</h2>
 					</div>
-					<p className="text-xs text-neutral-600">Click <strong>Flectar Key</strong> on any account below to mint a JMAP app password, or manage all company accounts directly inside Flectar Mail (Settings → Company Mail).</p>
+					<p className="text-xs leading-5 text-neutral-600">Mint a <strong>Flectar Key</strong> on a profile below, then sign the desktop app in with that JMAP password. Department inboxes stay on their own subdomain.</p>
 				</div>
 				<div className="flex flex-wrap items-center gap-2">
 					<Button type="button" variant="outline" size="sm" className="h-8 rounded-lg text-xs" onClick={() => copyText("jmap-url", jmapUrl)}>{copiedField === "jmap-url" ? "Copied JMAP URL" : "Copy JMAP URL"}</Button>

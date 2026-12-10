@@ -299,7 +299,7 @@ function renderHtml(input: { body: string; quoted: string | null; brand: EmailBr
 		? `<img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(logoAlt)}" width="36" height="36" style="display:block;border:0;border-radius:10px;outline:none;text-decoration:none;object-fit:cover;">`
 		: "";
 	const links = brand.footerLinks.map((link) => `<a href="${escapeHtml(link.href)}" style="color:${page.muted};text-decoration:none;">${escapeHtml(link.label)}</a>`).join(' <span style="opacity:0.45;">&middot;</span> ');
-	const footerBits = [links || adminHtml(brand.footerText), adminHtml(brand.legalLine), adminHtml(brand.disclosureFooter)].filter(Boolean);
+	const footerBits = [links || adminHtml(brand.footerText), adminHtml(brand.legalLine), adminHtml(brand.disclosureFooter), `<a href="${escapeHtml(SOURCE_CODE_URL)}" style="color:${page.muted};text-decoration:underline;">Source code</a>`].filter(Boolean);
 	const quote = input.quoted
 		? `${BRAND_QUOTE_START}<div class="mailflare-quote" ${QUOTE_ATTRIBUTE}="1" style="margin-top:16px;border-left:3px solid ${brand.accentColor};padding:4px 0 4px 12px;color:${page.muted};font-size:13px;line-height:1.5;">${sanitizeEmailFragment(unwrapBranded(input.quoted))}</div>${BRAND_QUOTE_END}`
 		: "";

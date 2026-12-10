@@ -65,11 +65,13 @@ export default function DashboardLayout({
               <SidebarResizeBoundary />
             </SidebarAside>
             <div className="flex min-h-0 min-w-0 flex-col">
-                            <MobileTopBar title={mobileTitle} />
-              <header className="fixed top-2 right-4 flex items-center gap-4 z-90">
-                <MailboxSelector />
-              </header>
-              <main id="main-content" tabIndex={-1} className={clsx("focus:outline-none page-flush min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain rounded-tl-3xl max-md:rounded-t-3xl max-md:bg-white max-md:pb-24 px-6 py-10 scrollbar-gutter-stable lg:px-12", mobileTitle && "max-md:[&_h1]:sr-only")}>
+              <div className="flex shrink-0 items-center gap-2 pr-3 md:h-14 md:justify-end md:px-6">
+                <MobileTopBar title={mobileTitle} />
+                <div className="ml-auto py-2 md:py-0">
+                  <MailboxSelector />
+                </div>
+              </div>
+              <main id="main-content" tabIndex={-1} className={clsx("focus:outline-none page-flush min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain max-md:rounded-t-2xl max-md:bg-white max-md:pb-24 px-4 pb-10 pt-2 scrollbar-gutter-stable md:px-8 md:pt-4 lg:px-12", mobileTitle && "max-md:[&_h1]:sr-only")}>
                 <div className="w-full max-w-3xl">{children}</div>
               </main>
             </div>

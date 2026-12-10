@@ -250,6 +250,8 @@ export const mailboxSchema = z.object({
 	localPart: z.string().min(1).max(64).regex(/^[a-zA-Z0-9._%+-]+$/),
 	displayName: z.string().optional(),
 	type: z.enum(["personal", "shared"]).optional(),
+	// Set by the company admin page. Ordinary mailbox creation leaves it off.
+	companyPolicy: z.boolean().default(false),
 });
 
 export const updateManagedAccountSchema = z.object({
@@ -327,6 +329,9 @@ export const createUserAccountSchema = z.object({
 	// Existing API/MCP clients retain the previous behavior when this is omitted.
 	useAllDomains: z.boolean().default(true),
 	aliases: z.array(createMailboxAliasSchema).default([]),
+	// The company admin page sends this so Official Holders stay on the apex
+	// domain and department staff stay on a subdomain. Other clients omit it.
+	companyPolicy: z.boolean().default(false),
 });
 
 export const updateAccountSchema = z.object({

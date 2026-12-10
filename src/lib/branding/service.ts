@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { appSettings } from "@/db/schema";
 import type { Branding } from "./types";
+import { presentAppName } from "./product-name";
 import { getLicenseEntitlements } from "@/lib/licenses/service";
 
 export const APP_SETTINGS_ID = "default";
@@ -45,7 +46,7 @@ export async function getBranding(env: CloudflareEnv): Promise<Branding> {
 
 	if (!entitlements.canCustomizeBranding) {
 		return {
-			appName: DEFAULT_APP_NAME,
+			appName: presentAppName(DEFAULT_APP_NAME),
 			hasCustomIcon: false,
 			canCustomizeBranding: false,
 			...shareDefaults,
@@ -59,14 +60,14 @@ export async function getBranding(env: CloudflareEnv): Promise<Branding> {
 			.where(eq(appSettings.id, APP_SETTINGS_ID))
 			.limit(1);
 		return {
-			appName: settings?.appName || DEFAULT_APP_NAME,
+			appName: presentAppName(settings?.appName || DEFAULT_APP_NAME),
 			hasCustomIcon: !!settings?.iconKey,
 			canCustomizeBranding: true,
 			...shareDefaults,
 		};
 	} catch {
 		return {
-			appName: DEFAULT_APP_NAME,
+			appName: presentAppName(DEFAULT_APP_NAME),
 			hasCustomIcon: false,
 			canCustomizeBranding: true,
 			...shareDefaults,

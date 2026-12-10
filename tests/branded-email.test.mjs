@@ -57,7 +57,8 @@ test("plain text becomes a branded HTML message and a matching text alternative"
 	assert.match(result.html, /#00E5FF/i);
 	assert.match(result.html, /fonts?|Inter/);
 	assert.match(result.html, /https:\/\/clipsyncloud.com\/assets\/icon\.png/);
-	assert.match(result.html, /alt="ClipSync"/);
+	assert.match(result.html, />ClipSync</);
+	assert.match(result.html, /alt=""/);
 	assert.match(result.html, /Hello from support\./);
 	assert.match(result.html, /href="https:\/\/clipsyncloud\.com\/pricing"/);
 	assert.match(result.html, /support@clipsyncloud\.com/);

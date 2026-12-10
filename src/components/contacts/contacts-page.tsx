@@ -109,14 +109,15 @@ export function ContactsPage() {
 				/>
 			</div>
 
-			{directoryItems.length > 0 && (
-				<section className="space-y-2.5">
-					<div className="flex items-center justify-between">
-						<h2 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
-							Company Directory (Team & Departments)
-						</h2>
-						<span className="text-xs text-neutral-500">{directoryItems.length} member(s)</span>
-					</div>
+			<section className="space-y-2.5">
+				<div className="flex items-center justify-between">
+					<h2 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
+						Company Directory
+					</h2>
+					<span className="text-xs text-neutral-500">{directory.isLoading ? "" : `${directoryItems.length}`}</span>
+				</div>
+			{directory.isLoading ? null : directoryItems.length > 0 ? (
+				<div className="space-y-2.5">
 					<div className="overflow-hidden rounded-2xl border border-neutral-200/80 bg-white">
 						{directoryItems.map((entry) => {
 							const createdLabel = new Date(entry.createdAt).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
@@ -188,8 +189,14 @@ export function ContactsPage() {
 							);
 						})}
 					</div>
-				</section>
+				</div>
+			) : (
+				<div className="rounded-2xl border border-dashed border-neutral-300 bg-white px-5 py-8 text-center">
+					<p className="text-sm font-medium text-neutral-800">No company profiles yet</p>
+					<p className="mx-auto mt-1 max-w-md text-xs leading-5 text-neutral-500">Staff profiles and department inboxes from Admin show up here for everyone, with position and Discord.</p>
+				</div>
 			)}
+			</section>
 
 			<section className="space-y-3">
 				<h2 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Personal Contacts</h2>

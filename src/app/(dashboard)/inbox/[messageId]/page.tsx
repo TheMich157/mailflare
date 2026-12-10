@@ -331,7 +331,7 @@ function MessageDetailContent({ messageId }: { messageId: string }) {
       : { month: "short", day: "2-digit", year: "numeric" });
   return (<ConversationNotesProvider key={message.threadId ?? message.id} messageId={message.id} emails={noteEmails}>
 
-    <div className={clsx("flex py-2 h-12 items-center px-2 border-b sticky top-0 bg-white z-40 gap-3", scrolled ? "border-neutral-200" : "border-transparent")}>
+    <div className={clsx("sticky top-0 z-40 flex h-12 shrink-0 items-center gap-2 overflow-x-auto border-b bg-white px-2", scrolled ? "border-neutral-200" : "border-transparent")}>
       <MessageReadingHeaderButton assistantVisible={assistantVisible} />
       {/* <div className="min-w-0 flex-1" /> */}
       {/* <div className="flex items-center flex-row gap-6">
@@ -363,8 +363,8 @@ function MessageDetailContent({ messageId }: { messageId: string }) {
       <MessageDetailNavigation messageId={message.id} unread={message.direction === "inbound" && !message.read} />
     </div>
 
-    <div ref={scrollRef} onScroll={handleScroll} className="h-full overflow-y-auto overscroll-contain scrollbar-gutter-stable flex-1 min-h-0">
-      <h1 className={clsx("sm:pl-[78px] px-4 pb-2 pt-2 text-2xl text-neutral-900 sm:pr-6")} title={message.subject ?? t("list.noSubject")}>
+    <div ref={scrollRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-gutter-stable">
+      <h1 className="break-words px-4 pb-2 pt-3 text-2xl font-semibold leading-tight text-neutral-900 sm:pl-[78px] sm:pr-6" title={message.subject ?? t("list.noSubject")}>
         {message.subject ?? t("list.noSubject")}
       </h1>
       {message.needsHuman && (
@@ -415,8 +415,8 @@ function MessageDetailContent({ messageId }: { messageId: string }) {
                 className="mt-2 sm:-ml-12"
               />
               <div className="flex-1 min-w-0">
-                <p className="text-sm text-neutral-900 mt-1.25 flex flex-row items-center gap-1 w-full  overflow-hidden">
-                  <b className="whitespace-nowrap">
+                <p className="mt-1 flex w-full min-w-0 items-center gap-1 overflow-hidden text-sm text-neutral-900">
+                  <b className="min-w-0 truncate">
                     {message.direction === "inbound" ? (
                       <ContactDetailsTrigger
                         mailboxId={message.mailboxId}

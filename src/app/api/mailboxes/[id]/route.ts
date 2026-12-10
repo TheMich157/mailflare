@@ -78,9 +78,9 @@ export async function PATCH(request: Request, { params }: MailboxRouteParams) {
 		delete updateValues.displayName;
 	}
 	if (parsed.data.useAllDomains === true) {
-		if (!canUseAllDomainsPolicy({
+		if (existing.type === "shared" && !canUseAllDomainsPolicy({
 			isOfficialHolder: existing.ownerRole === "admin",
-			mailboxType: existing.type as "personal" | "shared",
+			mailboxType: "shared",
 			primaryHostname: existing.hostname,
 		})) {
 			return NextResponse.json(

@@ -74,13 +74,15 @@ export async function POST(request: Request) {
 	if (!canUseDomain) {
 		return NextResponse.json({ error: "Domain not found" }, { status: 404 });
 	}
-	const apexPolicyError = getApexPolicyError({
-		hostname: domain.hostname,
-		isOfficialHolder: ownerRole === "admin",
-		mailboxType,
-	});
-	if (apexPolicyError) {
-		return NextResponse.json({ error: apexPolicyError }, { status: 403 });
+	if (parsed.data.companyPolicy) {
+		const apexPolicyError = getApexPolicyError({
+			hostname: domain.hostname,
+			isOfficialHolder: ownerRole === "admin",
+			mailboxType,
+		});
+		if (apexPolicyError) {
+			return NextResponse.json({ error: apexPolicyError }, { status: 403 });
+		}
 	}
 
 	const localPart = parsed.data.localPart.toLowerCase();
@@ -100,11 +102,13 @@ export async function POST(request: Request) {
 	}
 
 	const id = newId("mbx");
-	const useAllDomains = canUseAllDomainsPolicy({
-		isOfficialHolder: ownerRole === "admin",
-		mailboxType,
-		primaryHostname: domain.hostname,
-	});
+	const useAllDomains = parsed.data.companyPolicy
+		? canUseAllDomainsPolicy({
+			isOfficialHolder: ownerRole === "admin",
+			mailboxType,
+			primaryHostname: domain.hostname,
+		})
+		: true;
 	await db.insert(mailboxes).values({
 		id,
 		userId: ownerUserId,
