@@ -21,7 +21,7 @@ import { applyMigrations } from "./runtime/migrate";
 import { startScheduler } from "./runtime/scheduler";
 import { startSmtpListener } from "./runtime/smtp";
 import { warnTurnstileConfiguration } from "@/lib/auth/turnstile";
-import { forwardedHop, resolveProxiedClientIp, trustReverseProxy } from "@/lib/http/forwarded";
+import { clientIpFromForwarded, forwardedHop, trustedProxyHops, trustReverseProxy } from "@/lib/http/forwarded";
 
 /**
  * Port 25 is why a host such as Railway starts the container as root. The
@@ -35,6 +35,11 @@ function warnIfStillRoot(smtpPort: number) {
 	console.warn(
 		`Mailflare is running as root so it can bind SMTP port ${port}. Set SMTP_INBOUND_PORT to 2525 or higher and forward port 25 from a relay to run as the node user, or start the container with CAP_NET_BIND_SERVICE. Railway has no capability setting: remove RAILWAY_RUN_UID=0 only after SMTP moves off port 25.`,
 	);
+}
+
+function firstHeader(value: string | string[] | undefined): string | undefined {
+	const raw = Array.isArray(value) ? value[0] : value;
+	return raw?.split(",")[0]?.trim() || undefined;
 }
 
 /**
@@ -72,9 +77,11 @@ async function main() {
 	const handle = app.getRequestHandler();
 	await app.prepare();
 
-	// Set TRUST_PROXY=1 when a reverse proxy terminates in front of this
-	// process; the client IP it appended to x-forwarded-for is then trusted.
-	// Direct exposure must leave it unset so only the socket IP is trusted.
+	// TRUST_PROXY is the number of trusted hops (see trustedProxyHops).
+	// A single reverse proxy uses 1. On Railway set TRUST_PROXY=2: the
+	// header is "client, edge" and the socket is a third address, so hop 1
+	// is the edge and every login would share one rate-limit bucket.
+	const trustedHops = trustedProxyHops();
 	const trustProxy = trustReverseProxy();
 
 	const server = createServer((request, response) => {
@@ -91,17 +98,26 @@ async function main() {
 		// re-serialized headers, so stamp the resolved IP into a private header
 		// after removing every client-supplied forwarding header — otherwise a
 		// direct attacker could rotate them to dodge the login rate limiter.
-		const clientIp = resolveProxiedClientIp({
-			trustProxy,
-			forwardedFor: request.headers["x-forwarded-for"],
-			realIp: request.headers["x-real-ip"],
+		const forwardedFor = request.headers["x-forwarded-for"];
+		let clientIp = clientIpFromForwarded({
+			forwardedFor,
 			socketAddress: request.socket.remoteAddress,
+			trustedHops,
 		});
+		// X-Real-IP is only a fallback when the proxy did not append X-Forwarded-For.
+		if (trustedHops > 0 && !firstHeader(forwardedFor)) {
+			clientIp = firstHeader(request.headers["x-real-ip"]) ?? clientIp;
+		}
 		delete request.headers["cf-connecting-ip"];
 		delete request.headers["x-forwarded-for"];
 		delete request.headers["x-real-ip"];
 		delete request.headers["x-mailflare-client-ip"];
+		delete request.headers["x-mailflare-peer-ip"];
 		if (clientIp) request.headers["x-mailflare-client-ip"] = clientIp;
+		// Seed checks this, not the forwarded client: a caller can set Host
+		// and X-Forwarded-For, but not the socket address.
+		const peer = request.socket.remoteAddress;
+		if (peer) request.headers["x-mailflare-peer-ip"] = peer;
 		// Keep only the hop this proxy appended. A client can prepend its own
 		// scheme or host, and several checks used to read that first entry.
 		const proto = trustProxy ? forwardedHop(request.headers["x-forwarded-proto"])?.toLowerCase() : undefined;

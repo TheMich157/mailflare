@@ -8,8 +8,8 @@ import { demoCredentials } from "@/lib/seed-utils";
 import { isSeedAllowed } from "@/lib/seed-access";
 
 export async function POST(request: Request) {
-	if (!isSeedAllowed()) {
-		return NextResponse.json({ error: "Not available in production" }, { status: 403 });
+	if (!isSeedAllowed(process.env, request)) {
+		return NextResponse.json({ error: "Not found" }, { status: 404 });
 	}
 	const env = getEnv();
 	// E2E runs reuse the demo account; reset removes the state a previous run

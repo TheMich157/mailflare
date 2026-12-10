@@ -120,6 +120,14 @@ async function createDraft(context: AgentToolContext, input: { to: string; cc?: 
 }
 
 export async function runEmailTool(context: AgentToolContext, name: EmailToolName, rawInput: unknown): Promise<unknown> {
+	// The conversation's mailbox is the only one a tool may name. A staff
+	// member (or a message that tells the model to) cannot point a read at
+	// someone else's mailbox; getMailboxAccessLevel below is the same check
+	// the mailbox API uses, and admin settings access does not count.
+	if (rawInput && typeof rawInput === "object" && "mailboxId" in rawInput) {
+		const requested = (rawInput as { mailboxId?: unknown }).mailboxId;
+		if (requested !== undefined && requested !== context.mailboxId) throw new Error("Mailbox not found or permission denied");
+	}
 	const input = emailToolSchemas[name].parse(rawInput) as Record<string, unknown>;
 	const db = getDb(context.env);
 	if (name === "list_emails" || name === "search_emails") {
@@ -138,7 +146,8 @@ export async function runEmailTool(context: AgentToolContext, name: EmailToolNam
 			conditions.push(or(lt(messages.createdAt, cursor.createdAt), and(eq(messages.createdAt, cursor.createdAt), lt(messages.id, cursor.id)))!);
 		}
 		const pageSize = input.limit as number;
-		const rows = await db.select().from(messages).where(and(...conditions)).orderBy(desc(messages.createdAt), desc(messages.id)).limit(pageSize + 1);
+		const rows = (await db.select().from(messages).where(and(...conditions)).orderBy(desc(messages.createdAt), desc(messages.id)).limit(pageSize + 1))
+			.filter((row) => row.mailboxId === context.mailboxId);
 		return { emails: rows.slice(0, pageSize).map(publicMessage), nextCursor: rows.length > pageSize ? rows[pageSize - 1]?.id : null };
 	}
 	if (name === "get_email") {
@@ -150,9 +159,9 @@ export async function runEmailTool(context: AgentToolContext, name: EmailToolNam
 	}
 	if (name === "get_thread") {
 		const anchor = await ownMessage(context, input.emailId as string);
-		const rows = anchor.threadId
+		const rows = (anchor.threadId
 			? await db.select().from(messages).where(and(eq(messages.mailboxId, context.mailboxId), eq(messages.threadId, anchor.threadId))).orderBy(desc(messages.createdAt)).limit(21)
-			: [anchor];
+			: [anchor]).filter((row) => row.mailboxId === context.mailboxId);
 		return { emails: rows.slice(0, 20).reverse().filter((row) => !isOthersDraft(row, context.user.id) && (row.status === "draft" || (row.status !== "spam" && row.status !== "trash") || row.id === anchor.id)).map((row) => ({ ...publicMessage(row), text: (row.textBody || htmlToReadableText(row.htmlBody)).slice(0, 5_000) })), truncated: rows.length > 20 };
 	}
 	if (name === "draft_email") return createDraft(context, { to: input.to as string, subject: input.subject as string, body: input.body as string });

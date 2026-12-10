@@ -5,28 +5,49 @@ import { loadApp } from "./helpers/real-db.mjs";
 const { app, newDatabase } = await loadApp("auth-hardening", `
 	export { GET as setupStatus } from "./src/app/api/setup/status/route.ts";
 	export { listCompanyDirectory, updateDirectoryMeta } from "./src/lib/company/directory.ts";
-	export { isSeedAllowed } from "./src/lib/seed-access.ts";
+	export { isSeedAllowed, isLoopbackAddress } from "./src/lib/seed-access.ts";
 	export { turnstileRequired, verifyTurnstileToken, warnTurnstileConfiguration } from "./src/lib/auth/turnstile.ts";
-	export { resolveProxiedClientIp, trustReverseProxy } from "./src/lib/http/forwarded.ts";
+	export { resolveProxiedClientIp, trustReverseProxy, trustedProxyHops, clientIpFromForwarded } from "./src/lib/http/forwarded.ts";
 	export { POST as mintKey } from "./src/app/api/accounts/[id]/flectar-key/route.ts";
 	export { createSession } from "./src/lib/auth/session.ts";
 	export { createStepUpGrant } from "./src/lib/auth/webauthn/grants.ts";
 `);
 
-test("demo seeding needs an explicit local flag and refuses every deployed configuration", () => {
+test("demo seeding needs an explicit localhost opt-in and stays shut on any deploy", () => {
 	const local = { MAILFLARE_ALLOW_SEED: "1", NODE_ENV: "development", APP_URL: "http://localhost:3000" };
+	const localRequest = new Request("http://localhost:3000/api/seed", { method: "POST" });
 	assert.equal(app.isSeedAllowed(local), true);
-	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: "test", APP_URL: undefined }), true);
-	assert.equal(app.isSeedAllowed({ ...local, APP_URL: "http://127.0.0.1:3000" }), true);
+	assert.equal(app.isSeedAllowed(local, localRequest), true);
+	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: "test", APP_URL: "http://127.0.0.1:3000" }), true);
+	assert.equal(app.isSeedAllowed({ ...local, APP_URL: "http://[::1]:3000" }), true);
+	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: "test", APP_URL: undefined }), false);
 	assert.equal(app.isSeedAllowed({ NODE_ENV: "development" }), false);
 	assert.equal(app.isSeedAllowed({ NODE_ENV: "test" }), false);
 	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: "production" }), false);
 	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: undefined }), false);
+	assert.equal(app.isSeedAllowed({ ...local, MAILFLARE_ALLOW_SEED: undefined }), false);
 	assert.equal(app.isSeedAllowed({}), false);
 	assert.equal(app.isSeedAllowed({ ...local, RAILWAY_ENVIRONMENT: "production" }), false);
 	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: "test", RAILWAY_PROJECT_ID: "proj" }), false);
+	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: "development", RAILWAY_SERVICE_ID: "svc" }), false);
 	assert.equal(app.isSeedAllowed({ ...local, APP_URL: "https://mail.clipsyncloud.com" }), false);
 	assert.equal(app.isSeedAllowed({ ...local, APP_URL: "not a url" }), false);
+	assert.equal(app.isSeedAllowed({ ...local, APP_URL: "http://localhost.evil.example" }), false);
+	assert.equal(app.isSeedAllowed(local, new Request("https://mail.clipsyncloud.com/api/seed", { method: "POST" })), false);
+	const node = { ...local, MAILFLARE_RUNTIME: "node" };
+	const seeded = (peer, url = "http://localhost:3000/api/seed") => app.isSeedAllowed(node, new Request(url, {
+		method: "POST",
+		headers: peer ? { "x-mailflare-peer-ip": peer } : {},
+	}));
+	assert.equal(seeded("127.0.0.1"), true);
+	assert.equal(seeded("::1"), true);
+	assert.equal(seeded("::ffff:127.0.0.1"), true);
+	assert.equal(seeded("127.0.0.2"), true);
+	assert.equal(seeded("203.0.113.5"), false);
+	assert.equal(seeded("::ffff:203.0.113.5"), false);
+	assert.equal(seeded(undefined), false);
+	assert.equal(seeded("127.0.0.1", "https://mail.clipsyncloud.com/api/seed"), false);
+	assert.equal(app.isLoopbackAddress("localhost"), false);
 });
 
 test("Turnstile stays off when neither key is set, and fails closed only for a site key without a secret", async () => {
@@ -66,19 +87,28 @@ test("Railway's proxy is trusted unless TRUST_PROXY explicitly turns it off", ()
 	const previous = {
 		TRUST_PROXY: process.env.TRUST_PROXY,
 		RAILWAY_ENVIRONMENT: process.env.RAILWAY_ENVIRONMENT,
+		RAILWAY_ENVIRONMENT_NAME: process.env.RAILWAY_ENVIRONMENT_NAME,
 		RAILWAY_PROJECT_ID: process.env.RAILWAY_PROJECT_ID,
+		RAILWAY_SERVICE_ID: process.env.RAILWAY_SERVICE_ID,
 	};
 	try {
 		delete process.env.TRUST_PROXY;
 		delete process.env.RAILWAY_ENVIRONMENT;
+		delete process.env.RAILWAY_ENVIRONMENT_NAME;
 		delete process.env.RAILWAY_PROJECT_ID;
+		delete process.env.RAILWAY_SERVICE_ID;
 		assert.equal(app.trustReverseProxy(undefined), false);
+		assert.equal(app.trustedProxyHops(undefined), 0);
 		process.env.RAILWAY_ENVIRONMENT = "production";
 		assert.equal(app.trustReverseProxy(undefined), true);
+		assert.equal(app.trustedProxyHops(undefined), 2, "Railway's edge is two hops from the app");
 		assert.equal(app.trustReverseProxy("0"), false);
+		assert.equal(app.trustedProxyHops("0"), 0);
 		assert.equal(app.trustReverseProxy("false"), false);
 		delete process.env.RAILWAY_ENVIRONMENT;
 		assert.equal(app.trustReverseProxy("1"), true);
+		assert.equal(app.trustedProxyHops("1"), 1);
+		assert.equal(app.trustedProxyHops("2"), 2);
 		const spoofed = {
 			trustProxy: true,
 			forwardedFor: "9.9.9.9, 203.0.113.8",
@@ -89,6 +119,11 @@ test("Railway's proxy is trusted unless TRUST_PROXY explicitly turns it off", ()
 		assert.equal(app.resolveProxiedClientIp({ ...spoofed, trustProxy: false }), "10.0.0.1");
 		assert.equal(app.resolveProxiedClientIp({ ...spoofed, forwardedFor: undefined }), "198.51.100.4");
 		assert.equal(app.resolveProxiedClientIp({ trustProxy: true, socketAddress: "10.0.0.1" }), "10.0.0.1");
+		assert.equal(app.clientIpFromForwarded({
+			forwardedFor: "203.0.113.5, 100.64.0.8",
+			socketAddress: "100.64.0.2",
+			trustedHops: 2,
+		}), "203.0.113.5");
 	} finally {
 		for (const [key, value] of Object.entries(previous)) {
 			if (value === undefined) delete process.env[key];

@@ -3,6 +3,7 @@ import { getDb } from "@/db";
 import { agentDraftMetadata, agentSendApprovals, contacts, messageAttachments, messages } from "@/db/schema";
 import { getEmailAddress, splitEmailAddressList } from "@/lib/email/address";
 import { getAuthorizedSenderAddress } from "@/lib/email/sender";
+import { getMailboxAccessLevel } from "@/lib/mailboxes/access";
 import { loadMessageAttachmentContents } from "@/lib/email/attachments";
 import { sendEmail } from "@/lib/email/send";
 import { newId } from "@/lib/ids";
@@ -18,6 +19,8 @@ async function currentDraft(env: CloudflareEnv, user: SessionUser, draftId: stri
 	const db = getDb(env);
 	const [draft] = await db.select().from(messages).where(and(eq(messages.id, draftId), eq(messages.userId, user.id), eq(messages.status, "draft"))).limit(1);
 	if (!draft?.mailboxId) throw new Error("Draft not found");
+	const access = await getMailboxAccessLevel(db, user, draft.mailboxId);
+	if (!access?.canRead || !access.canSendOnBehalf) throw new Error("Mailbox not found or permission denied");
 	const [metadata] = await db.select().from(agentDraftMetadata).where(eq(agentDraftMetadata.draftId, draftId)).limit(1);
 	if (!metadata) throw new Error("Agent draft not found");
 	await getAuthorizedSenderAddress(env, { userId: user.id, mailboxId: draft.mailboxId, from: draft.fromAddr });
