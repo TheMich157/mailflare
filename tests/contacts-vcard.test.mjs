@@ -139,8 +139,14 @@ test("quoted-printable soft breaks join in one pass and stay bounded", () => {
 	const lines = ["BEGIN:VCARD", `NOTE;ENCODING=QUOTED-PRINTABLE:${chunkText}=`, ...Array.from({ length: 80 }, () => `${chunkText}=`), "END:VCARD"];
 	const started = performance.now();
 	const contact = parseVcard(lines.join("\n"));
-	assert.ok(performance.now() - started < 100, `took ${performance.now() - started} ms`);
-	assert.ok((contact.details.note ?? "").length > 0);
+	// About 4 MB of soft-break text. A loaded CI runner spent 105 ms on the
+	// linear join, so 100 ms fails without a regression. A quadratic scan of
+	// this input takes seconds; the same 1 s budget as the hostile-line test
+	// still catches that. The note cap is the bound that does not depend on the clock.
+	assert.ok(performance.now() - started < 1000, `took ${performance.now() - started} ms`);
+	const note = contact.details.note ?? "";
+	assert.ok(note.length > 0);
+	assert.ok(note.length <= 4000);
 });
 
 test("splitVcards: PHOTO, LOGO, SOUND and KEY lines are removed and the photo is reported, never fetched", () => {
