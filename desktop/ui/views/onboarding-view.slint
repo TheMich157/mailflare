@@ -69,6 +69,8 @@ export component OnboardingView inherits Rectangle {
     in-out property <string> smtp-host: "";
     in-out property <string> smtp-port: "465";
     in-out property <bool> account-form-open: false;
+    // The welcome screen signs in to ClipSync. Other providers stay behind this.
+    private property <bool> show-other-servers: false;
     private property <bool> show-account-status: false;
     callback add-password-account(string, string, string, string, string, string, string, string, string);
     callback suggest-account-settings(string);
@@ -148,13 +150,13 @@ export component OnboardingView inherits Rectangle {
                     height: root.account-form-open ? 40px : 62px;
                     source: AppIcon.logo(AppIcon.variant);
                     image-fit: contain;
-                    accessible-label: @tr("Flectar Mail logo");
+                    accessible-label: @tr("ClipSync Mail logo");
                 }
                 Rectangle { horizontal-stretch: 1; }
             }
             Rectangle { height: root.account-form-open ? 12px : 22px; }
             Text {
-                text: @tr("Flectar Mail");
+                text: @tr("ClipSync Mail");
                 color: root.title-color;
                 font-size: TypeScale.display-large;
                 font-weight: 600;
@@ -178,12 +180,51 @@ export component OnboardingView inherits Rectangle {
                 spacing: 10px;
                 Rectangle { height: 6px; }
                 Text {
-                    text: @tr("Connect an account to get started.");
+                    text: @tr("Sign in with your ClipSync email.");
                     color: root.muted-text;
                     font-size: TypeScale.body;
                     horizontal-alignment: center;
+                    wrap: word-wrap; height: self.preferred-height;
                 }
-                Rectangle { height: 16px; }
+                Rectangle { height: 8px; }
+                FormField {
+                    enabled: !root.account-setup-in-progress;
+                    height: 60px;
+                    label: @tr("Email address");
+                    label-color: root.muted-text;
+                    value <=> root.account-email;
+                    placeholder: @tr("you@clipsyncloud.com");
+                }
+                FormField {
+                    enabled: !root.account-setup-in-progress;
+                    height: 60px;
+                    label: @tr("App password");
+                    label-color: root.muted-text;
+                    value <=> root.account-password;
+                    input-type: password;
+                    placeholder: @tr("App password");
+                }
+                Button {
+                    height: root.button-height;
+                    text: root.account-setup-in-progress ? @tr("Connecting…") : @tr("Sign in");
+                    primary: true;
+                    enabled: root.account-email != "" && root.account-password != "" && !root.account-setup-in-progress && !root.oauth-in-progress;
+                    clicked => {
+                        root.account-protocol = "jmap";
+                        root.jmap-url = "https://mail.clipsyncloud.com";
+                        root.show-account-status = true;
+                        root.add-password-account("jmap", root.account-email, "", root.account-password, "https://mail.clipsyncloud.com", "", "993", "", "465");
+                    }
+                }
+                Button {
+                    height: root.button-height;
+                    text: root.show-other-servers ? @tr("Hide other mail servers") : @tr("Other mail server");
+                    enabled: !root.account-setup-in-progress && !root.oauth-in-progress;
+                    clicked => { root.show-other-servers = !root.show-other-servers; }
+                }
+                if root.show-other-servers : VerticalBox {
+                    padding: 0px;
+                    spacing: 10px;
                 ProviderButton {
                     text: @tr("Continue with Gmail");
                     icon: @image-url("../icons/brand/gmail.svg");
@@ -221,7 +262,7 @@ export component OnboardingView inherits Rectangle {
                     clicked => {
                         root.open-new-mail-account();
                         root.account-protocol = "jmap";
-                        root.jmap-url = "";
+                        root.jmap-url = "https://mail.clipsyncloud.com";
                     }
                 }
                 ProviderButton {
@@ -323,6 +364,7 @@ export component OnboardingView inherits Rectangle {
                     has-icon: true;
                     enabled: !root.account-setup-in-progress && !root.oauth-in-progress && !root.oauth-settings-saving;
                     clicked => { root.import-accounts(); }
+                }
                 }
                 if root.oauth-in-progress && root.oauth-authorization-url != "" : OAuthBrowserHelp {
                     launch-failed: root.oauth-browser-error;

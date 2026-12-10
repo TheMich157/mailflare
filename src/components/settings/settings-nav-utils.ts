@@ -25,6 +25,10 @@ export const settingsNavSections: SettingsNavSection[] = [
 				labelKey: "settings.nav.appPasswords",
 			},
 			{
+				href: "/settings/outlook",
+				labelKey: "settings.nav.outlook",
+			},
+			{
 				href: "/settings/rules",
 				labelKey: "settings.nav.rules",
 			},

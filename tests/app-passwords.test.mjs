@@ -16,6 +16,7 @@ await build({
 			export { clearApiKeyVerificationCache } from "./src/lib/api/find-api-key.ts";
 			export { authenticateApiRequest } from "./src/lib/api/key-auth.ts";
 			export { authenticateAppPassword, authenticateAppPasswordRequest, availableAppPasswordProtocols, isSecureAppPasswordTransport, revokeAllAppPasswords } from "./src/lib/auth/app-passwords.ts";
+			export { clearDavEnabledCache } from "./src/lib/dav/settings.ts";
 			export { handleJmapRequest } from "./src/lib/jmap/handler.ts";
 			export { appPasswordGuessKey } from "./src/lib/auth/app-passwords.ts";
 			export { deleteUserSessions } from "./src/lib/auth/session.ts";
@@ -45,6 +46,7 @@ const {
 	authenticateAppPassword,
 	authenticateAppPasswordRequest,
 	availableAppPasswordProtocols,
+	clearDavEnabledCache,
 	isSecureAppPasswordTransport,
 	revokeAllAppPasswords,
 	deleteUserSessions,
@@ -88,6 +90,8 @@ test("the app protocols are separate from the general API key scopes", () => {
 test("only protocols the server can serve are offered", async (t) => {
 	const { env } = await fixture(t);
 	assert.deepEqual(await availableAppPasswordProtocols(env), ["jmap"]);
+	clearDavEnabledCache();
+	assert.deepEqual(await availableAppPasswordProtocols({ ...env, MAILFLARE_RUNTIME: "node" }), ["jmap", "imap", "submission"]);
 });
 
 test("an app password works for its protocol only, never for another", async (t) => {

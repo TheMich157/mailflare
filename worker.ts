@@ -47,6 +47,7 @@ import { runCalendarReminders } from "./src/lib/calendar/reminders";
 import { handleDavRequest, isDavPath } from "./src/lib/dav/handler";
 import { runDeliverabilityDaily } from "./src/lib/deliverability/daily";
 import { guardMtaStsHost, isMtaStsHost } from "./src/lib/deliverability/mta-sts";
+import { canonicalDiscoveryPath } from "./src/lib/mail/autodiscover";
 export { RealtimeHub } from "./src/lib/realtime/hub";
 
 export default {
@@ -55,6 +56,11 @@ export default {
 		const requestUrl = new URL(request.url);
 		const blocked = guardMtaStsHost({ hostname: requestUrl.hostname, pathname: requestUrl.pathname, method: request.method });
 		if (blocked) return blocked;
+		const discoveryPath = canonicalDiscoveryPath(requestUrl.pathname);
+		if (discoveryPath && requestUrl.pathname !== discoveryPath) {
+			requestUrl.pathname = discoveryPath;
+			request = new Request(requestUrl, request);
+		}
 		// CalDAV/CardDAV use methods Next route handlers cannot express (PROPFIND, REPORT). They skip the D1 read
 		// session on purpose: a client that writes and then asks for changes must read its own writes.
 		if (isDavPath(requestUrl.pathname)) {

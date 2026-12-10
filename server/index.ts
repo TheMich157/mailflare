@@ -20,6 +20,9 @@ import { serveFetch } from "./runtime/fetch-adapter";
 import { applyMigrations } from "./runtime/migrate";
 import { startScheduler } from "./runtime/scheduler";
 import { startSmtpListener } from "./runtime/smtp";
+import { startClientMailListeners } from "./runtime/client-mail";
+import { clientMailBindPlan } from "@/lib/mail/client-config";
+import { canonicalDiscoveryPath } from "@/lib/mail/autodiscover";
 import { warnTurnstileConfiguration } from "@/lib/auth/turnstile";
 import { forwardedHop, resolveProxiedClientIp, trustReverseProxy } from "@/lib/http/forwarded";
 
@@ -29,11 +32,12 @@ import { forwardedHop, resolveProxiedClientIp, trustReverseProxy } from "@/lib/h
  * Railway cannot add CAP_NET_BIND_SERVICE. Say so in the log. An unprivileged
  * SMTP port is handed to `node` by docker/entrypoint.sh before this runs.
  */
-function warnIfStillRoot(smtpPort: number) {
+function warnIfStillRoot(ports: number[]) {
 	if (process.platform === "win32" || typeof process.getuid !== "function" || process.getuid() !== 0) return;
-	const port = smtpPort > 0 && smtpPort < 1024 ? smtpPort : 25;
+	const privileged = ports.filter((port) => port > 0 && port < 1024);
+	if (!privileged.length) return;
 	console.warn(
-		`Mailflare is running as root so it can bind SMTP port ${port}. Set SMTP_INBOUND_PORT to 2525 or higher and forward port 25 from a relay to run as the node user, or start the container with CAP_NET_BIND_SERVICE. Railway has no capability setting: remove RAILWAY_RUN_UID=0 only after SMTP moves off port 25.`,
+		`Mailflare is running as root so it can bind port ${privileged.join(", ")}. IMAP, SMTP submission and inbound SMTP all count: set IMAP_PORT, IMAP_PORT_STARTTLS, SMTPS_PORT, SUBMISSION_PORT and SMTP_INBOUND_PORT to 0 or 1024 or higher before the image drops to the node user. Railway has no capability setting, so remove RAILWAY_RUN_UID=0 only after every one of those ports has moved.`,
 	);
 }
 
@@ -111,6 +115,12 @@ async function main() {
 		if (forwardedHost) request.headers["x-forwarded-host"] = forwardedHost;
 		else delete request.headers["x-forwarded-host"];
 		const parsedUrl = parse(request.url ?? "/", true);
+		const discovery = canonicalDiscoveryPath(parsedUrl.pathname ?? "");
+		if (discovery && (parsedUrl.pathname ?? "") !== discovery) {
+			const search = parsedUrl.search ?? "";
+			request.url = `${discovery}${search}`;
+			parsedUrl.pathname = discovery;
+		}
 		// CalDAV/CardDAV: PROPFIND and REPORT cannot be Next route handlers, so they are served before Next.
 		if (isDavPath(parsedUrl.pathname ?? "")) return void serveFetch(handleDavRequest, request, response, env);
 		void handle(request, response, parsedUrl);
@@ -153,16 +163,19 @@ async function main() {
 
 	const smtpPort = Number(process.env.SMTP_INBOUND_PORT ?? 25);
 	const smtpEnabled = smtpPort > 0;
-	let listenersLeft = 1 + (smtpEnabled ? 1 : 0);
+	const clientMail = clientMailBindPlan();
+	let listenersLeft = 1 + (smtpEnabled ? 1 : 0) + clientMail.length;
 	const listenerBound = () => {
 		listenersLeft -= 1;
-		if (listenersLeft === 0) warnIfStillRoot(smtpEnabled ? smtpPort : 0);
+		if (listenersLeft === 0) warnIfStillRoot([smtpEnabled ? smtpPort : 0, ...clientMail.map((listener) => listener.port)]);
 	};
 
 	server.listen(port, host, () => {
 		console.log(`Mailflare listening on http://${host}:${port} (data in ${runtime.dataDir})`);
 		listenerBound();
 	});
+
+	const clientMailServers = startClientMailListeners(env, { hostname: process.env.MAIL_HOSTNAME, onBound: listenerBound });
 
 	if (smtpEnabled) {
 		startSmtpListener(env, runtime.mailer, {
@@ -181,6 +194,7 @@ async function main() {
 		runtime.inboundQueue.stop();
 		runtime.outboundQueue.stop();
 		runtime.agentQueue.stop();
+		for (const mailServer of clientMailServers) mailServer.close();
 		server.close(() => process.exit(0));
 		setTimeout(() => process.exit(0), 5000).unref();
 	};
