@@ -3,14 +3,21 @@ name: Dashboard Update
 on:
   workflow_dispatch:
 
+# The push uses MAILFLARE_UPDATE_TOKEN, not the workflow token.
 permissions:
   contents: read
 
 jobs:
   update:
+    # Dispatch only updates a branch GitHub is protecting. Put
+    # MAILFLARE_UPDATE_TOKEN in the mailflare-update environment and require
+    # a reviewer there; a repository secret is available to every workflow.
+    if: github.ref_protected
+    environment: mailflare-update
     runs-on: ubuntu-latest
     env:
       UPDATE_SOURCE_REPOSITORY: ${{ vars.UPDATE_SOURCE_REPOSITORY || 'hieunc229/mailflare' }}
+      TARGET_BRANCH: ${{ github.ref_name }}
 
     steps:
       - name: Check update token
@@ -18,12 +25,12 @@ jobs:
           UPDATE_TOKEN: ${{ secrets.MAILFLARE_UPDATE_TOKEN }}
         run: |
           if [ -z "${UPDATE_TOKEN}" ]; then
-            echo "::error::Add MAILFLARE_UPDATE_TOKEN as a repository Actions secret."
+            echo "::error::Add MAILFLARE_UPDATE_TOKEN to the mailflare-update environment."
             exit 1
           fi
 
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           token: ${{ secrets.MAILFLARE_UPDATE_TOKEN }}
@@ -31,28 +38,48 @@ jobs:
       - name: Replace repository with upstream source
         run: |
           set -euo pipefail
+          # [[ ]] so a newline cannot satisfy the pattern one line at a time.
+          valid_repo() {
+            [[ "$1" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+          }
+          valid_branch() {
+            [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] \
+              && [[ ! "$1" =~ \.\. ]] \
+              && [[ ! "$1" =~ // ]] \
+              && [[ ! "$1" =~ (^|/)\. ]] \
+              && [[ ! "$1" =~ @\{ ]]
+          }
+          if ! valid_repo "$UPDATE_SOURCE_REPOSITORY"; then
+            echo "::error::UPDATE_SOURCE_REPOSITORY must be owner/name."
+            exit 1
+          fi
+          if ! valid_branch "$TARGET_BRANCH"; then
+            echo "::error::Refusing to update a branch name that is not a plain git ref."
+            exit 1
+          fi
+
           git config user.name "mailflare-update"
           git config user.email "mailflare-update@users.noreply.github.com"
 
           upstream_url="https://github.com/${UPDATE_SOURCE_REPOSITORY}.git"
           if git remote get-url upstream >/dev/null 2>&1; then
-            git remote set-url upstream "${upstream_url}"
+            git remote set-url upstream "$upstream_url"
           else
-            git remote add upstream "${upstream_url}"
+            git remote add upstream "$upstream_url"
           fi
           git fetch --no-tags upstream
 
           upstream_branch="$(git remote show upstream | sed -n 's/.*HEAD branch: //p')"
-          if [ -z "${upstream_branch}" ]; then
-            echo "::error::Could not resolve the default branch of ${UPDATE_SOURCE_REPOSITORY}."
+          if ! valid_branch "$upstream_branch"; then
+            echo "::error::Could not resolve a plain default branch of ${UPDATE_SOURCE_REPOSITORY}."
             exit 1
           fi
           upstream_ref="upstream/${upstream_branch}"
-          echo "Replacing ${GITHUB_REF_NAME} with ${upstream_ref}."
+          echo "Replacing ${TARGET_BRANCH} with ${upstream_ref}."
 
           # Keep the installation repository's commit history while replacing
           # its complete tracked tree with the current upstream tree.
-          git read-tree --reset -u "${upstream_ref}"
+          git read-tree --reset -u "$upstream_ref"
           if git diff --cached --quiet; then
             echo "Repository is already up to date."
             exit 0
@@ -62,8 +89,8 @@ jobs:
       - name: Push update
         run: |
           set -euo pipefail
-          if [ -z "$(git log "origin/${GITHUB_REF_NAME}..HEAD" --oneline)" ]; then
+          if [ -z "$(git log "origin/${TARGET_BRANCH}..HEAD" --oneline)" ]; then
             echo "Repository is already up to date."
             exit 0
           fi
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+          git push origin "HEAD:${TARGET_BRANCH}"

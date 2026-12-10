@@ -1018,6 +1018,7 @@
     {
       "name": "0104_one_primary_admin.sql",
       "statements": [
+        "UPDATE `users` SET `is_primary_admin` = 0\nWHERE `is_primary_admin` = 1\n\tAND `id` != (\n\t\tSELECT `id` FROM `users`\n\t\tWHERE `is_primary_admin` = 1\n\t\tORDER BY `disabled` ASC, `created_at` ASC, `id` ASC\n\t\tLIMIT 1\n\t);",
         "CREATE UNIQUE INDEX `users_one_primary_admin_idx` ON `users` (`is_primary_admin`) WHERE `is_primary_admin` = 1;"
       ]
     }

@@ -550,6 +550,7 @@
     {
       "name": "0028_one_primary_admin.sql",
       "statements": [
+        "UPDATE `users` SET `is_primary_admin` = 0\nWHERE `is_primary_admin` = 1\n\tAND `id` <> (\n\t\tSELECT `id` FROM (\n\t\t\tSELECT `id` FROM `users`\n\t\t\tWHERE `is_primary_admin` = 1\n\t\t\tORDER BY `disabled` ASC, `created_at` ASC, `id` ASC\n\t\t\tLIMIT 1\n\t\t) AS `kept`\n\t);",
         "ALTER TABLE `users` ADD COLUMN `primary_admin_slot` tinyint AS (CASE WHEN `is_primary_admin` THEN 1 ELSE NULL END) STORED;",
         "CREATE UNIQUE INDEX `users_one_primary_admin_idx` ON `users` (`primary_admin_slot`);"
       ]

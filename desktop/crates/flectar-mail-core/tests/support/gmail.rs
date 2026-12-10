@@ -24,16 +24,27 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufRead
 use tokio::net::{TcpListener, TcpStream};
 use tokio_rustls::TlsAcceptor;
 
-const CERT: &str = include_str!("../fixtures/tls/gmail.pem");
-const KEY: &str = include_str!("../fixtures/tls/server-key.pem");
+#[path = "../../src/generated_tls.rs"]
+mod generated_tls;
+
+fn cert_pem() -> &'static str {
+    generated_tls::gmail().cert.as_str()
+}
+
+fn key_pem() -> &'static str {
+    generated_tls::gmail().key.as_str()
+}
+
 const FIRST_HISTORY_ID: usize = 100;
 
 /// Trust the certificate of the local server.
 pub fn trust_server() {
-    let store = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/tls/gmail.pem");
+    let store =
+        std::env::temp_dir().join(format!("flectar-gmail-trust-{}.pem", std::process::id()));
+    std::fs::write(&store, cert_pem()).unwrap();
     // SAFETY: the process has one test, and no other thread runs yet.
     unsafe {
-        std::env::set_var("SSL_CERT_FILE", store);
+        std::env::set_var("SSL_CERT_FILE", &store);
         std::env::remove_var("SSL_CERT_DIR");
     }
 }
@@ -354,8 +365,8 @@ pub async fn start_gmail(gmail: Arc<Mutex<Gmail>>) -> u16 {
     .unwrap()
     .with_no_client_auth()
     .with_single_cert(
-        vec![CertificateDer::from_pem_slice(CERT.as_bytes()).unwrap()],
-        PrivateKeyDer::from_pem_slice(KEY.as_bytes()).unwrap(),
+        vec![CertificateDer::from_pem_slice(cert_pem().as_bytes()).unwrap()],
+        PrivateKeyDer::from_pem_slice(key_pem().as_bytes()).unwrap(),
     )
     .unwrap();
     let acceptor = TlsAcceptor::from(Arc::new(config));

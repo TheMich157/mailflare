@@ -384,7 +384,7 @@ mod tests {
                 .await
                 .unwrap();
         let mut settings = AccountSettings::new(MailConnectionSettings {
-            trusted_certificate_pem: crate::sieve::test_server::CERT.into(),
+            trusted_certificate_pem: crate::sieve::test_server::certificate().into(),
             ..MailConnectionSettings::new(ConnectionSecurity::Tls, ConnectionSecurity::Starttls)
         });
         settings.microsoft_tenant = Some("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee".into());

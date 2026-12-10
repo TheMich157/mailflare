@@ -6,7 +6,7 @@ const { app, newDatabase } = await loadApp("auth-hardening", `
 	export { GET as setupStatus } from "./src/app/api/setup/status/route.ts";
 	export { listCompanyDirectory, updateDirectoryMeta } from "./src/lib/company/directory.ts";
 	export { isSeedAllowed } from "./src/lib/seed-access.ts";
-	export { turnstileFailClosed } from "./src/lib/auth/turnstile.ts";
+	export { turnstileRequired, verifyTurnstileToken, warnTurnstileConfiguration } from "./src/lib/auth/turnstile.ts";
 	export { trustReverseProxy } from "./src/lib/http/forwarded.ts";
 	export { POST as mintKey } from "./src/app/api/accounts/[id]/flectar-key/route.ts";
 	export { createSession } from "./src/lib/auth/session.ts";
@@ -22,11 +22,37 @@ test("demo seeding is refused outside development and test, including on Railway
 	assert.equal(app.isSeedAllowed({ NODE_ENV: "test", RAILWAY_PROJECT_ID: "proj" }), false);
 });
 
-test("Turnstile fails closed in production and on Railway when the secret is missing", () => {
-	assert.equal(app.turnstileFailClosed({ NODE_ENV: "development" }), false);
-	assert.equal(app.turnstileFailClosed({ NODE_ENV: "test" }), false);
-	assert.equal(app.turnstileFailClosed({ NODE_ENV: "production" }), true);
-	assert.equal(app.turnstileFailClosed({ NODE_ENV: "development", RAILWAY_ENVIRONMENT_NAME: "production" }), true);
+test("Turnstile stays off when neither key is set, and fails closed only for a site key without a secret", async () => {
+	const request = new Request("https://mailflare.test/api/auth/login", { method: "POST" });
+	const open = {
+		NODE_ENV: "production",
+		RAILWAY_ENVIRONMENT_NAME: "production",
+		NEXT_PUBLIC_TURNSTILE_SITE_KEY: "",
+		TURNSTILE_SECRET_KEY: "",
+	};
+	assert.equal(app.turnstileRequired(open), false);
+	assert.equal(await app.verifyTurnstileToken(open, request, undefined), true);
+	const secretOnly = { ...open, TURNSTILE_SECRET_KEY: "secret" };
+	assert.equal(app.turnstileRequired(secretOnly), false);
+	assert.equal(await app.verifyTurnstileToken(secretOnly, request, undefined), true);
+	const siteOnly = { ...open, NEXT_PUBLIC_TURNSTILE_SITE_KEY: "0x-site" };
+	assert.equal(app.turnstileRequired(siteOnly), true);
+	assert.equal(await app.verifyTurnstileToken(siteOnly, request, "token"), false);
+	const warnings = [];
+	const errors = [];
+	const originalWarn = console.warn;
+	const originalError = console.error;
+	console.warn = (...args) => warnings.push(args.join(" "));
+	console.error = (...args) => errors.push(args.join(" "));
+	try {
+		app.warnTurnstileConfiguration(open);
+		app.warnTurnstileConfiguration(siteOnly);
+	} finally {
+		console.warn = originalWarn;
+		console.error = originalError;
+	}
+	assert.match(warnings.join("\n"), /Turnstile is disabled/);
+	assert.match(errors.join("\n"), /TURNSTILE_SECRET_KEY is missing/);
 });
 
 test("Railway's proxy is trusted unless TRUST_PROXY explicitly turns it off", () => {

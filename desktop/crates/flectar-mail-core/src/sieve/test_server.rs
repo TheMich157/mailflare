@@ -10,8 +10,13 @@ use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 
-pub(crate) const CERT: &str = include_str!("../../tests/fixtures/tls/server.pem");
-const KEY: &str = include_str!("../../tests/fixtures/tls/server-key.pem");
+pub(crate) fn certificate() -> &'static str {
+    crate::generated_tls::localhost().cert.as_str()
+}
+
+fn key_pem() -> &'static str {
+    crate::generated_tls::localhost().key.as_str()
+}
 
 pub(crate) fn acceptor() -> tokio_rustls::TlsAcceptor {
     let config = rustls::ServerConfig::builder_with_provider(Arc::new(
@@ -21,8 +26,8 @@ pub(crate) fn acceptor() -> tokio_rustls::TlsAcceptor {
     .unwrap()
     .with_no_client_auth()
     .with_single_cert(
-        vec![CertificateDer::from_pem_slice(CERT.as_bytes()).unwrap()],
-        PrivateKeyDer::from_pem_slice(KEY.as_bytes()).unwrap(),
+        vec![CertificateDer::from_pem_slice(certificate().as_bytes()).unwrap()],
+        PrivateKeyDer::from_pem_slice(key_pem().as_bytes()).unwrap(),
     )
     .unwrap();
     tokio_rustls::TlsAcceptor::from(Arc::new(config))
@@ -65,7 +70,7 @@ pub(crate) fn server_at(port: u16) -> Server<'static> {
         host: "127.0.0.1",
         port,
         security: ConnectionSecurity::Starttls,
-        trusted_certificate_pem: CERT,
+        trusted_certificate_pem: certificate(),
         timeout: crate::net::timeouts::STANDARD,
     }
 }

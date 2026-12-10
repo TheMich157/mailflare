@@ -25,9 +25,10 @@ export const users = sqliteTable("users", {
 	role: text("role", { enum: ["admin", "user"] }).notNull().default("user"),
 	// Exactly one account is the primary admin: the one created during setup.
 	// They own administrator management and can hand the role to another account.
-	// Migration 0104 (PostgreSQL/MySQL 0028) enforces that with a partial unique
-	// index. MySQL stores the same rule on a generated column because it has
-	// no partial indexes; that column is derived and is not part of this schema.
+	// Migration 0104 (PostgreSQL/MySQL 0028) keeps the earliest active flag when
+	// several already exist, then enforces the rule with a partial unique index.
+	// MySQL stores the same rule on a generated column because it has no partial
+	// indexes; that column is derived and is not part of this schema.
 	isPrimaryAdmin: bool("is_primary_admin").notNull().default(false),
 	disabled: bool("disabled").notNull().default(false),
 	canManageMailboxes: bool("can_manage_mailboxes").notNull().default(false),

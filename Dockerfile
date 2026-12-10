@@ -1,6 +1,6 @@
 # Mailflare self-hosted image: Next.js app, SMTP listener, job queues and
 # backups in one Node process. Data lives in /data (mount a volume).
-FROM node:22-bookworm-slim AS base
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS base
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 MAILFLARE_RUNTIME=node
 
@@ -32,8 +32,10 @@ COPY --chown=node:node --from=build /app/public ./public
 COPY --chown=node:node --from=build /app/drizzle ./drizzle
 COPY --chown=node:node --from=build /app/package.json /app/next.config.ts ./
 COPY --chown=node:node --from=build /app/src/lib/security/headers.ts ./src/lib/security/headers.ts
-RUN mkdir -p /data && chown node:node /data
+COPY docker/entrypoint.sh /entrypoint.sh
+RUN mkdir -p /data && chown node:node /data && chmod 755 /entrypoint.sh
 USER node
 EXPOSE 3000 25
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/setup/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+ENTRYPOINT ["/entrypoint.sh"]
 CMD ["node", "dist/server.mjs"]

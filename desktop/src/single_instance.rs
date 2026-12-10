@@ -241,7 +241,10 @@ mod imp {
     use std::{
         fs::File,
         io,
-        os::unix::{fs::MetadataExt, net::UnixListener},
+        os::unix::{
+            fs::{MetadataExt, PermissionsExt},
+            net::UnixListener,
+        },
         path::{Path, PathBuf},
         sync::Arc,
     };
@@ -274,6 +277,12 @@ mod imp {
                     let Ok((stream, _)) = listener.accept().await else {
                         continue;
                     };
+                    // The socket mode keeps other users out on Linux. Also
+                    // refuse a peer that is not this user, as the agent
+                    // endpoint does, for systems that ignore a socket's mode.
+                    if stream.peer_cred().ok().map(|cred| cred.uid()) != Some(effective_uid()) {
+                        continue;
+                    }
                     let show = Arc::clone(&show);
                     tokio::spawn(async move {
                         handle_request(read_request(stream).await, show.as_ref());
@@ -294,6 +303,11 @@ mod imp {
                 let _ = std::fs::remove_file(path);
             }
         }
+    }
+
+    fn effective_uid() -> u32 {
+        // SAFETY: geteuid cannot fail.
+        unsafe { libc::geteuid() }
     }
 
     /// Prefer the per-user runtime directory: it is private, cleared at
@@ -333,6 +347,7 @@ mod imp {
         }
         let listener = UnixListener::bind(&path)?;
         listener.set_nonblocking(true)?;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
         let metadata = std::fs::symlink_metadata(&path)?;
         endpoint.socket = Some((path, (metadata.dev(), metadata.ino())));
         endpoint.listener = Some(listener);
@@ -346,7 +361,15 @@ mod imp {
         // owner a moment to begin listening.
         let mut stream = loop {
             match tokio::net::UnixStream::connect(&path).await {
-                Ok(stream) => break stream,
+                Ok(stream) => {
+                    if stream.peer_cred().ok().map(|cred| cred.uid()) != Some(effective_uid()) {
+                        return Err(io::Error::new(
+                            io::ErrorKind::PermissionDenied,
+                            "the other end runs as another user",
+                        ));
+                    }
+                    break stream;
+                }
                 Err(error) if attempt + 1 < CONNECT_ATTEMPTS => {
                     if !matches!(
                         error.kind(),
@@ -553,6 +576,20 @@ mod tests {
         else {
             panic!("the first launch must own the profile");
         };
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let data = directory.path();
+            let path = std::env::var_os("XDG_RUNTIME_DIR")
+                .map(std::path::PathBuf::from)
+                .filter(|runtime| runtime.is_absolute() && runtime.is_dir())
+                .map(|runtime| runtime.join(format!("com.flectar.mail-{}.sock", profile_key(data))))
+                .unwrap_or_else(|| data.join("instance.sock"));
+            assert_eq!(
+                std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
         let (shown_tx, shown_rx) = std::sync::mpsc::channel();
         primary.serve(runtime.handle(), move |activation| {
             shown_tx.send(activation).unwrap()

@@ -1,6 +1,7 @@
 import nodemailer from "nodemailer";
 import type { Transporter } from "nodemailer";
 import { getEmailAddress } from "@/lib/email/address";
+import { smtpTlsRejectsUnauthorized } from "./production";
 
 type Builder = {
 	from: string | { name?: string; email: string };
@@ -41,8 +42,9 @@ export class Mailer {
 
 	constructor(private readonly config: MailerConfig) {
 		if (config.kind === "smtp") {
-			// Self-signed relays are common on private networks; opt in explicitly.
-			const rejectUnauthorized = process.env.SMTP_TLS_REJECT_UNAUTHORIZED !== "false";
+			// Self-signed relays are common on private networks; opt in explicitly
+			// outside production. A deployed process always verifies the relay.
+			const rejectUnauthorized = smtpTlsRejectsUnauthorized();
 			this.transporter = nodemailer.createTransport({ url: config.url, tls: { rejectUnauthorized } });
 		}
 	}

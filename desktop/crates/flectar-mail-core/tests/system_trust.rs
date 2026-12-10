@@ -15,24 +15,53 @@ use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-const SELF_SIGNED: &str = include_str!("fixtures/tls/server.pem");
-const INSPECTED: &str = include_str!("fixtures/tls/inspected-server.pem");
-const PROTON_BRIDGE_CERT: &str = include_str!("fixtures/tls/proton-bridge.pem");
-const KEY: &str = include_str!("fixtures/tls/server-key.pem");
-const CASE: &str = "FLECTAR_SYSTEM_TRUST_CASE";
+#[path = "../src/generated_tls.rs"]
+mod generated_tls;
 
-fn fixture(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/tls")
-        .join(name)
+const CASE: &str = "FLECTAR_SYSTEM_TRUST_CASE";
+const TLS_DIR: &str = "FLECTAR_TLS_DIR";
+
+/// Write one CA, the leaf it signs, and a separate self-signed certificate
+/// for this process. The child reads the files; generating again would not
+/// match.
+fn publish() -> PathBuf {
+    use std::sync::OnceLock;
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("flectar-system-trust-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let inspected = generated_tls::inspected();
+        let self_signed = generated_tls::localhost();
+        let other = generated_tls::proton_bridge();
+        let write = |name: &str, body: &str| std::fs::write(dir.join(name), body).unwrap();
+        write("ca.pem", &inspected.ca);
+        write("inspected.pem", &inspected.cert);
+        write("inspected.key", &inspected.key);
+        write("self.pem", &self_signed.cert);
+        write("self.key", &self_signed.key);
+        write("other.pem", &other.cert);
+        dir
+    })
+    .clone()
+}
+
+fn load(name: &str) -> String {
+    std::fs::read_to_string(PathBuf::from(std::env::var(TLS_DIR).unwrap()).join(name)).unwrap()
 }
 
 /// Run `case` in a child process whose system store is `store`.
-fn run_with_store(case: &str, store: PathBuf) {
+fn run_with_store(case: &str, store: &str) {
+    let dir = publish();
+    let store_path = if store == "missing" {
+        dir.join("does-not-exist.pem")
+    } else {
+        dir.join(store)
+    };
     let output = Command::new(std::env::current_exe().unwrap())
         .args([case, "--exact", "--nocapture", "--test-threads=1"])
         .env(CASE, case)
-        .env("SSL_CERT_FILE", store)
+        .env(TLS_DIR, &dir)
+        .env("SSL_CERT_FILE", store_path)
         .env_remove("SSL_CERT_DIR")
         .env_remove("FLECTAR_MAIL_TLS_INSECURE")
         .output()
@@ -52,7 +81,7 @@ fn is_child(case: &str) -> bool {
 
 /// Serve one TLS connection with `certificate`, then connect to it through
 /// the account TLS client with `imported` certificates.
-async fn handshake(certificate: &str, imported: &str) -> std::io::Result<()> {
+async fn handshake(certificate: &str, key: &str, imported: &str) -> std::io::Result<()> {
     let config = rustls::ServerConfig::builder_with_provider(Arc::new(
         rustls::crypto::ring::default_provider(),
     ))
@@ -61,7 +90,7 @@ async fn handshake(certificate: &str, imported: &str) -> std::io::Result<()> {
     .with_no_client_auth()
     .with_single_cert(
         vec![CertificateDer::from_pem_slice(certificate.as_bytes()).unwrap()],
-        PrivateKeyDer::from_pem_slice(KEY.as_bytes()).unwrap(),
+        PrivateKeyDer::from_pem_slice(key.as_bytes()).unwrap(),
     )
     .unwrap();
     let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
@@ -93,10 +122,12 @@ async fn handshake(certificate: &str, imported: &str) -> std::io::Result<()> {
 fn system_trusted_inspection_ca_is_accepted() {
     let case = "system_trusted_inspection_ca_is_accepted";
     if !is_child(case) {
-        return run_with_store(case, fixture("inspection-ca.pem"));
+        return run_with_store(case, "ca.pem");
     }
     tokio::runtime::Runtime::new().unwrap().block_on(async {
-        handshake(INSPECTED, "").await.unwrap();
+        handshake(&load("inspected.pem"), &load("inspected.key"), "")
+            .await
+            .unwrap();
     });
 }
 
@@ -104,10 +135,12 @@ fn system_trusted_inspection_ca_is_accepted() {
 fn certificates_the_system_does_not_trust_are_rejected_with_advice() {
     let case = "certificates_the_system_does_not_trust_are_rejected_with_advice";
     if !is_child(case) {
-        return run_with_store(case, fixture("inspection-ca.pem"));
+        return run_with_store(case, "ca.pem");
     }
     tokio::runtime::Runtime::new().unwrap().block_on(async {
-        let error = handshake(SELF_SIGNED, "").await.unwrap_err();
+        let error = handshake(&load("self.pem"), &load("self.key"), "")
+            .await
+            .unwrap_err();
         assert!(error.to_string().contains("UnknownIssuer"), "{error}");
         let advice = net::tls::handshake_advice(&error);
         assert!(advice.contains("antivirus"), "{advice}");
@@ -118,13 +151,22 @@ fn certificates_the_system_does_not_trust_are_rejected_with_advice() {
 fn imported_certificates_add_to_the_system_store() {
     let case = "imported_certificates_add_to_the_system_store";
     if !is_child(case) {
-        return run_with_store(case, fixture("inspection-ca.pem"));
+        return run_with_store(case, "ca.pem");
     }
     tokio::runtime::Runtime::new().unwrap().block_on(async {
         // An account that imported another certificate keeps the system's trust.
-        handshake(INSPECTED, PROTON_BRIDGE_CERT).await.unwrap();
+        handshake(
+            &load("inspected.pem"),
+            &load("inspected.key"),
+            &load("other.pem"),
+        )
+        .await
+        .unwrap();
         // The imported certificate is still trusted alongside it.
-        handshake(SELF_SIGNED, SELF_SIGNED).await.unwrap();
+        let self_signed = load("self.pem");
+        handshake(&self_signed, &load("self.key"), &self_signed)
+            .await
+            .unwrap();
     });
 }
 
@@ -132,12 +174,14 @@ fn imported_certificates_add_to_the_system_store() {
 fn missing_system_store_falls_back_to_bundled_roots() {
     let case = "missing_system_store_falls_back_to_bundled_roots";
     if !is_child(case) {
-        return run_with_store(case, fixture("does-not-exist.pem"));
+        return run_with_store(case, "missing");
     }
     tokio::runtime::Runtime::new().unwrap().block_on(async {
         // Mozilla's roots do not include the test CA, so the chain is
         // unknown rather than the verifier failing to start.
-        let error = handshake(INSPECTED, "").await.unwrap_err();
+        let error = handshake(&load("inspected.pem"), &load("inspected.key"), "")
+            .await
+            .unwrap_err();
         assert!(error.to_string().contains("UnknownIssuer"), "{error}");
     });
 }

@@ -12,8 +12,13 @@ use std::sync::Mutex;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 
-const CERT: &str = include_str!("../../tests/fixtures/tls/server.pem");
-const KEY: &str = include_str!("../../tests/fixtures/tls/server-key.pem");
+fn cert_pem() -> &'static str {
+    crate::generated_tls::localhost().cert.as_str()
+}
+
+fn key_pem() -> &'static str {
+    crate::generated_tls::localhost().key.as_str()
+}
 
 fn message(id: &str, subject: &str, extra: &str) -> String {
     format!(
@@ -78,8 +83,8 @@ impl ImapServer {
             .unwrap()
             .with_no_client_auth()
             .with_single_cert(
-                vec![CertificateDer::from_pem_slice(CERT.as_bytes()).unwrap()],
-                PrivateKeyDer::from_pem_slice(KEY.as_bytes()).unwrap(),
+                vec![CertificateDer::from_pem_slice(cert_pem().as_bytes()).unwrap()],
+                PrivateKeyDer::from_pem_slice(key_pem().as_bytes()).unwrap(),
             )
             .unwrap();
             let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(tls));
@@ -307,7 +312,7 @@ async fn account(
             settings.connection = MailConnectionSettings {
                 incoming_security: ConnectionSecurity::Tls,
                 smtp_security: ConnectionSecurity::Tls,
-                trusted_certificate_pem: CERT.into(),
+                trusted_certificate_pem: cert_pem().into(),
                 proxy: Default::default(),
                 incoming_login: Default::default(),
                 smtp_login: Default::default(),

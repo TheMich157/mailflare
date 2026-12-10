@@ -186,10 +186,12 @@ Configure the token and repository details in both Cloudflare and GitHub:
 | Cloudflare Worker | `GITHUB_UPDATE_TOKEN` | Secret | The fine-grained personal access token |
 | Cloudflare Worker | `GITHUB_UPDATE_REPO` | Variable | The installation repository in `owner/repository` format |
 | Cloudflare Worker | `GITHUB_UPDATE_REF` | Optional variable | The installation branch to update; omit it to use the repository's default branch |
-| GitHub repository → Actions | `MAILFLARE_UPDATE_TOKEN` | Repository secret | The same fine-grained personal access token |
-| GitHub repository → Actions | `UPDATE_SOURCE_REPOSITORY` | Optional repository variable | The upstream repository; defaults to `hieunc229/mailflare` |
+| GitHub repository → Actions | `MAILFLARE_UPDATE_TOKEN` | Environment secret | The same fine-grained personal access token, stored on the `mailflare-update` environment |
+| GitHub repository → Actions | `UPDATE_SOURCE_REPOSITORY` | Optional repository variable | The upstream repository, `owner/name`; defaults to `hieunc229/mailflare` |
 
 The same token can be used for `GITHUB_UPDATE_TOKEN` and `MAILFLARE_UPDATE_TOKEN` when it has all three permissions above. Keep both values secret and limit the token's repository access to the installation repository.
+
+`deploy-update.yml` runs only for a protected branch, and only in the `mailflare-update` environment. Create that environment, move `MAILFLARE_UPDATE_TOKEN` into it, delete the repository-level copy, and require a reviewer before the job starts. Protect the installation branch as well: a branch without protection rules cannot dispatch this workflow. Branch names and `UPDATE_SOURCE_REPOSITORY` are checked against a plain `owner/name` and git-ref pattern before git uses them.
 
 Make sure `.github/workflows/deploy-update.yml` exists on the installation branch. If it is missing, create the file and copy its contents from the [canonical Mailflare update workflow](https://github.com/hieunc229/mailflare/blob/main/.github/workflows/deploy-update.yml). If an older installation has a different updater, replace it with the latest canonical workflow once. A running workflow cannot create or replace itself until the current workflow has been installed manually.
 

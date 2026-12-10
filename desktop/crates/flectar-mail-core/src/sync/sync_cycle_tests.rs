@@ -5,8 +5,13 @@ use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
 use std::sync::Mutex;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-const CERT: &str = include_str!("../../tests/fixtures/tls/server.pem");
-const KEY: &str = include_str!("../../tests/fixtures/tls/server-key.pem");
+fn cert_pem() -> &'static str {
+    crate::generated_tls::localhost().cert.as_str()
+}
+
+fn key_pem() -> &'static str {
+    crate::generated_tls::localhost().key.as_str()
+}
 
 async fn read_line<S: tokio::io::AsyncRead + Unpin>(stream: &mut BufReader<S>) -> String {
     let mut line = String::new();
@@ -28,8 +33,8 @@ fn tls_acceptor() -> tokio_rustls::TlsAcceptor {
     .unwrap()
     .with_no_client_auth()
     .with_single_cert(
-        vec![CertificateDer::from_pem_slice(CERT.as_bytes()).unwrap()],
-        PrivateKeyDer::from_pem_slice(KEY.as_bytes()).unwrap(),
+        vec![CertificateDer::from_pem_slice(cert_pem().as_bytes()).unwrap()],
+        PrivateKeyDer::from_pem_slice(key_pem().as_bytes()).unwrap(),
     )
     .unwrap();
     tokio_rustls::TlsAcceptor::from(Arc::new(config))
@@ -305,7 +310,7 @@ async fn courier_cycle_applies_move_and_downloads_sparse_new_uid_without_uidnext
     config.settings.connection = MailConnectionSettings {
         incoming_security: ConnectionSecurity::Tls,
         smtp_security: ConnectionSecurity::Tls,
-        trusted_certificate_pem: CERT.into(),
+        trusted_certificate_pem: cert_pem().into(),
         proxy: Default::default(),
         incoming_login: Default::default(),
         smtp_login: Default::default(),
@@ -568,7 +573,7 @@ async fn deleted_mail_context(port: u16) -> (tempfile::TempDir, SyncCtx, Account
     config.settings.connection = MailConnectionSettings {
         incoming_security: ConnectionSecurity::Tls,
         smtp_security: ConnectionSecurity::Tls,
-        trusted_certificate_pem: CERT.into(),
+        trusted_certificate_pem: cert_pem().into(),
         proxy: Default::default(),
         incoming_login: Default::default(),
         smtp_login: Default::default(),

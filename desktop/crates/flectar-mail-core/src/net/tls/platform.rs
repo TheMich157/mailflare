@@ -245,8 +245,13 @@ mod tests {
         trusted_certificates(pem).unwrap().remove(0)
     }
 
-    const LOCALHOST: &str = include_str!("../../../tests/fixtures/tls/server.pem");
-    const OTHER: &str = include_str!("../../../tests/fixtures/tls/wrong-host.pem");
+    fn localhost_pem() -> &'static str {
+        crate::generated_tls::localhost().cert.as_str()
+    }
+
+    fn other_pem() -> &'static str {
+        crate::generated_tls::wrong_host().cert.as_str()
+    }
 
     fn verify(
         verifier: &PlatformVerifier,
@@ -254,8 +259,8 @@ mod tests {
         ocsp: &[u8],
     ) -> std::result::Result<ServerCertVerified, rustls::Error> {
         verifier.verify_server_cert(
-            &fixture(LOCALHOST),
-            &[fixture(OTHER)],
+            &fixture(localhost_pem()),
+            &[fixture(other_pem())],
             &ServerName::try_from(host).unwrap(),
             ocsp,
             UnixTime::now(),
@@ -279,7 +284,10 @@ mod tests {
             "{wrong_name:?}"
         );
         let asked = trust.asked.lock().unwrap();
-        let chain = vec![fixture(LOCALHOST).to_vec(), fixture(OTHER).to_vec()];
+        let chain = vec![
+            fixture(localhost_pem()).to_vec(),
+            fixture(other_pem()).to_vec(),
+        ];
         assert_eq!(
             asked[0],
             Question {
