@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
 import { SMTPServer } from "smtp-server";
 import type { SMTPServerAuthentication, SMTPServerSession } from "smtp-server";
 import { authenticateMailClient, deliverSubmittedMail } from "@/lib/mail/client-backend";
+import { smtpGreetingHostname } from "@/lib/mail/client-config";
 import type { MailClientAccount } from "@/lib/mail/client-types";
 
 const MAX_CLIENTS = 100;
@@ -15,16 +15,14 @@ const MAX_SIZE = 25 * 1024 * 1024;
  */
 export function startSubmissionListener(
 	env: CloudflareEnv,
-	options: { port: number; host?: string; implicit: boolean; tls: { keyPath: string; certPath: string }; hostname?: string; onBound?: () => void },
+	options: { port: number; host?: string; implicit: boolean; tls: { key: Buffer; cert: Buffer }; hostname?: string; onBound?: () => void },
 ): { close: () => void } {
-	const key = readFileSync(options.tls.keyPath);
-	const cert = readFileSync(options.tls.certPath);
 	const accounts = new WeakMap<SMTPServerSession, MailClientAccount>();
 	const server = new SMTPServer({
 		secure: options.implicit,
-		key,
-		cert,
-		name: options.hostname,
+		key: options.tls.key,
+		cert: options.tls.cert,
+		name: options.hostname?.trim() || smtpGreetingHostname(),
 		authMethods: ["PLAIN", "LOGIN"],
 		size: MAX_SIZE,
 		banner: "Mailflare",

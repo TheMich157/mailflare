@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { folders, imapMessageUids, messages } from "@/db/schema";
 import { authenticateAppPassword } from "@/lib/auth/app-passwords";
+import { allowMailClientAuth } from "@/lib/mail/client-auth-limit";
 import { isUniqueConstraintError } from "@/lib/database-errors";
 import { storeMessageAttachments } from "@/lib/email/attachments";
 import { draftsVisibleTo, privateDraftForStatus } from "@/lib/email/draft-access";
@@ -132,6 +133,7 @@ export async function authenticateMailClient(
 	password: string,
 	ip: string,
 ): Promise<MailClientAccount | null> {
+	if (!(await allowMailClientAuth(env, username))) return null;
 	const auth = await authenticateAppPassword(env, { secret: password, protocol, clientIp: ip || null });
 	if (!auth) return null;
 	if (auth.email.toLowerCase() !== username.trim().toLowerCase()) return null;

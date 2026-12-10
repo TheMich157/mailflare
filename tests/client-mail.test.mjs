@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test, { after } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -13,6 +13,7 @@ await build({
 	entryPoints: {
 		config: join(root, "src/lib/mail/client-config.ts"),
 		discover: join(root, "src/lib/mail/autodiscover.ts"),
+		tls: join(root, "src/lib/mail/tls-material.ts"),
 	},
 	outdir: outDir,
 	outExtension: { ".js": ".mjs" },
@@ -28,6 +29,7 @@ await build({
 const load = (name) => import(pathToFileURL(join(outDir, `${name}.mjs`)).href);
 const config = await load("config");
 const discover = await load("discover");
+const tls = await load("tls");
 
 test("clients are told the public port, and listeners stay off without a certificate", () => {
 	const settings = config.clientMailSettings(
@@ -66,4 +68,30 @@ test("Outlook's mixed-case path and a hostile body stay bounded", () => {
 	const thunderbird = discover.autoconfigResponse({ appUrl: "https://mail.example.com", email: "a@example.com" }, {});
 	assert.match(thunderbird, /<incomingServer type="imap">/);
 	assert.match(thunderbird, /<socketType>STARTTLS<\/socketType>/);
+});
+
+test("the SMTP greeting is the configured host, not the container id", () => {
+	assert.equal(config.smtpGreetingHostname({}), "mail.clipsyncloud.com");
+	assert.equal(config.smtpGreetingHostname({ MAIL_SMTP_HOST: "smtp.example.com" }), "smtp.example.com");
+	assert.equal(config.smtpGreetingHostname({ MAIL_HOSTNAME: "mail.example.com", MAIL_SMTP_HOST: "smtp.example.com" }), "mail.example.com");
+	assert.equal(config.smtpGreetingHostname({ MAIL_HOSTNAME: "0.0.0.0", MAIL_SMTP_HOST: "" }), "mail.clipsyncloud.com");
+});
+
+test("the TLS material accepts PEM text, base64, and a file path", () => {
+	const pem = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
+	assert.equal(tls.readTlsMaterial(`  ${pem}  `).toString("utf8"), pem.trim());
+	assert.equal(tls.readTlsMaterial(pem.replace(/\n/g, "\\n")).toString("utf8"), pem);
+	assert.equal(tls.readTlsMaterial(Buffer.from(pem).toString("base64")).toString("utf8"), pem);
+	const dir = mkdtempSync(join(root, "tests", ".tmp-tls-"));
+	try {
+		const path = join(dir, "cert.pem");
+		writeFileSync(path, pem);
+		assert.equal(tls.readTlsMaterial(path).toString("utf8"), pem);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+	assert.equal(tls.tlsMaterialFromEnv({}), null);
+	const material = tls.tlsMaterialFromEnv({ SMTP_TLS_KEY: pem, SMTP_TLS_CERT: Buffer.from(pem).toString("base64") });
+	assert.equal(material.key.toString("utf8"), pem.trim());
+	assert.equal(material.cert.toString("utf8"), pem);
 });

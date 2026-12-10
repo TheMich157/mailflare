@@ -72,6 +72,15 @@ function usableHost(value: string | null | undefined): string {
  * Hostname clients should dial. An Autodiscover host (`autodiscover.example.com`)
  * is not the mail host, so it becomes `mail.example.com` when nothing else is set.
  */
+/**
+ * Name announced in the SMTP greeting and EHLO. Unset, smtp-server reports
+ * `os.hostname()`, which on Railway is the container id. `MAIL_HOSTNAME`
+ * wins, then the public SMTP host, then the ClipSync mail host.
+ */
+export function smtpGreetingHostname(env: NodeJS.ProcessEnv = process.env): string {
+	return usableHost(env.MAIL_HOSTNAME) || usableHost(env.MAIL_SMTP_HOST) || "mail.clipsyncloud.com";
+}
+
 export function clientMailHost(input: { appUrl?: string | null; requestHost?: string | null }, env: NodeJS.ProcessEnv = process.env): string {
 	const configured = usableHost(env.MAIL_IMAP_HOST) || usableHost(env.MAIL_HOSTNAME);
 	if (configured) return configured;
