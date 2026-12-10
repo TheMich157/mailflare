@@ -20,6 +20,23 @@ jobs:
       TARGET_BRANCH: ${{ github.ref_name }}
 
     steps:
+      - name: Only the default branch can update
+        env:
+          ACTUAL_REF: ${{ github.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          ref_re='^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$'
+          if ! [[ "${DEFAULT_BRANCH}" =~ ${ref_re} ]] || [[ "${DEFAULT_BRANCH}" == *..* ]] || [[ "${DEFAULT_BRANCH}" == */*/* ]] || [[ "${DEFAULT_BRANCH}" == *.lock ]]; then
+            echo "::error::The repository default branch is not a safe git ref."
+            exit 1
+          fi
+          expected="refs/heads/${DEFAULT_BRANCH}"
+          if [ "${ACTUAL_REF}" != "${expected}" ]; then
+            echo "::error::Dashboard Update only runs when dispatched on the default branch (${DEFAULT_BRANCH})."
+            exit 1
+          fi
+
       - name: Check update token
         env:
           UPDATE_TOKEN: ${{ secrets.MAILFLARE_UPDATE_TOKEN }}
@@ -36,6 +53,9 @@ jobs:
           token: ${{ secrets.MAILFLARE_UPDATE_TOKEN }}
 
       - name: Replace repository with upstream source
+        env:
+          UPDATE_SOURCE_REPOSITORY: ${{ vars.UPDATE_SOURCE_REPOSITORY || 'hieunc229/mailflare' }}
+          TARGET_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           # [[ ]] so a newline cannot satisfy the pattern one line at a time.
@@ -87,8 +107,18 @@ jobs:
           git commit -m "Update Mailflare from ${UPDATE_SOURCE_REPOSITORY}@${upstream_branch}"
 
       - name: Push update
+        env:
+          TARGET_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          if ! [[ "$TARGET_BRANCH" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] \
+            || [[ "$TARGET_BRANCH" =~ \.\. ]] \
+            || [[ "$TARGET_BRANCH" =~ // ]] \
+            || [[ "$TARGET_BRANCH" =~ (^|/)\. ]] \
+            || [[ "$TARGET_BRANCH" =~ @\{ ]]; then
+            echo "::error::Refusing to push a branch name that is not a plain git ref."
+            exit 1
+          fi
           if [ -z "$(git log "origin/${TARGET_BRANCH}..HEAD" --oneline)" ]; then
             echo "Repository is already up to date."
             exit 0

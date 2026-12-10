@@ -15,6 +15,10 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
+    # Artifact upload needs actions: write. Pull requests skip that step.
+    permissions:
+      contents: read
+      actions: write
     defaults:
       run:
         working-directory: desktop
