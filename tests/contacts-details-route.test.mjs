@@ -51,7 +51,7 @@ async function fixture(t) {
 	t.after(() => { delete globalThis.__mailflareNodeEnv; });
 	const sessions = new Map();
 	for (const id of ["owner", "manager", "reader"]) sessions.set(id, await createSession(env, id));
-	return (actor, mailboxId) => contactsRoute.GET(new Request(`https://mail.test/api/contacts?mailboxId=${mailboxId}&address=jane%40x.test`, { headers: { Authorization: `Bearer ${sessions.get(actor)}` } }));
+	return (actor, mailboxId) => contactsRoute.GET(new Request(`https://mail.test/api/contacts?mailboxId=${mailboxId}&address=jane%40x.test`, { headers: { Cookie: `ep_session=${sessions.get(actor)}` } }));
 }
 
 test("the contact's imported details go to the address book owner only", async (t) => {

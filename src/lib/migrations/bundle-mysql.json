@@ -546,6 +546,13 @@
         "ALTER TABLE `mailbox_email_branding` ADD CONSTRAINT `mailbox_email_branding_mailbox_id_mailboxes_id_fk` FOREIGN KEY (`mailbox_id`) REFERENCES `mailboxes`(`id`) ON DELETE cascade ON UPDATE no action;",
         "ALTER TABLE `user_compose_preferences` ADD `signature` longtext;"
       ]
+    },
+    {
+      "name": "0028_one_primary_admin.sql",
+      "statements": [
+        "ALTER TABLE `users` ADD COLUMN `primary_admin_slot` tinyint AS (CASE WHEN `is_primary_admin` THEN 1 ELSE NULL END) STORED;",
+        "CREATE UNIQUE INDEX `users_one_primary_admin_idx` ON `users` (`primary_admin_slot`);"
+      ]
     }
   ]
 }

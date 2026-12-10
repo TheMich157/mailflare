@@ -18,7 +18,7 @@ export async function allowDeviceLoginAttempt(env: CloudflareEnv, request: Reque
 		return (await limiter.limit({ key: `device:${clientRateLimitKey(request)}` })).success;
 	} catch (error) {
 		console.warn("Device login rate limiter unavailable", error);
-		return true;
+		return false;
 	}
 }
 
@@ -45,7 +45,7 @@ export async function allowAccountLoginAttempt(env: CloudflareEnv, email: string
 		return (await env.LOGIN_RATE_LIMIT.limit({ key: `acct:${account}` })).success;
 	} catch (error) {
 		console.warn("Account login rate limiter unavailable", error);
-		return true;
+		return false;
 	}
 }
 
@@ -56,6 +56,6 @@ export async function allowLoginAttempt(env: CloudflareEnv, request: Request): P
 		return outcome.success;
 	} catch (error) {
 		console.warn("Login rate limiter unavailable", error);
-		return true;
+		return false;
 	}
 }

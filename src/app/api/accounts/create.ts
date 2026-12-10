@@ -12,7 +12,7 @@ import { newId } from "@/lib/ids";
 import { isReportAddressReserved } from "@/lib/deliverability/report-address";
 import { getAccountSeatError } from "@/lib/licenses/seats";
 import { ensureMailboxDomainRouting } from "@/lib/mailboxes/domain-addresses";
-import { canUseAllDomainsPolicy, getApexPolicyError } from "@/lib/company/domain-policy";
+import { getApexPolicyError, isOfficialHolder, resolvedUseAllDomains } from "@/lib/company/domain-policy";
 import type { CreateUserAccountInput } from "./types";
 import { accountListItemFromUser, domainOwnerIdsForAdmin, getDomainForAdmin } from "./utils";
 
@@ -31,16 +31,13 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 	const domainOwnerIds = domainOwnerIdsForAdmin(actor);
 	const primaryDomain = await getDomainForAdmin(db, actor, input.domainId);
 	if (!primaryDomain) return NextResponse.json({ error: "Domain not found" }, { status: 404 });
-	if (input.companyPolicy) {
-		const apexPolicyError = getApexPolicyError({
-			hostname: primaryDomain.hostname,
-			isOfficialHolder: input.role === "admin",
-			mailboxType: "personal",
-		});
-		if (apexPolicyError) {
-			return NextResponse.json({ error: apexPolicyError }, { status: 403 });
-		}
-	}
+	const official = isOfficialHolder({ role: input.role, mailboxType: "personal" });
+	const apexPolicyError = getApexPolicyError({
+		hostname: primaryDomain.hostname,
+		isOfficialHolder: official,
+		mailboxType: "personal",
+	});
+	if (apexPolicyError) return NextResponse.json({ error: apexPolicyError }, { status: 403 });
 	const username = input.username.toLowerCase().trim();
 	const email = `${username}@${primaryDomain.hostname}`;
 	const requested = [{ domainId: primaryDomain.id, localPart: username }, ...input.aliases];
@@ -52,15 +49,13 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 		if (!domain || (index > 0 && domain.status !== "active")) {
 			return NextResponse.json({ error: "Choose an active alias domain owned by this admin account" }, { status: 400 });
 		}
-		if (index > 0 && input.companyPolicy) {
+		if (index > 0) {
 			const aliasApexError = getApexPolicyError({
 				hostname: domain.hostname,
-				isOfficialHolder: input.role === "admin",
+				isOfficialHolder: official,
 				mailboxType: "personal",
 			});
-			if (aliasApexError) {
-				return NextResponse.json({ error: aliasApexError }, { status: 403 });
-			}
+			if (aliasApexError) return NextResponse.json({ error: aliasApexError }, { status: 403 });
 		}
 		const localPart = normalizeRecipientLocalPart(address.localPart);
 		if (!localPart) return NextResponse.json({ error: "Enter a valid address username" }, { status: 400 });
@@ -87,13 +82,12 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 
 	const userId = newId("usr");
 	const mailboxId = newId("mbx");
-	const effectiveUseAllDomains = input.companyPolicy && !canUseAllDomainsPolicy({
-		isOfficialHolder: input.role === "admin",
+	const effectiveUseAllDomains = resolvedUseAllDomains({
+		requested: input.useAllDomains,
+		role: input.role,
 		mailboxType: "personal",
-		primaryHostname: primaryDomain.hostname,
-	})
-		? false
-		: input.useAllDomains;
+		hostname: primaryDomain.hostname,
+	});
 	const mailbox = { id: mailboxId, userId, domainId: primaryDomain.id, localPart: username, displayName: username, useAllDomains: effectiveUseAllDomains };
 	const changes: CfEmailRoutingRuleChange[] = [];
 	let inserted = false;

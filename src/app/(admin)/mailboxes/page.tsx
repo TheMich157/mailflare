@@ -152,7 +152,6 @@ export default function MailboxesPage() {
 					localPart: localPart.trim().toLowerCase(),
 					displayName: displayName.trim(),
 					type: mailboxType,
-					companyPolicy: effectiveAddressMode === "department" || mailboxType === "shared",
 				}),
 			});
 			const json = (await res.json()) as { id?: string; error?: string };

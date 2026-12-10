@@ -15,9 +15,9 @@
  * wins), and mail without either is archived. Unread and Starred carry over. Uploads skip duplicates, so an
  * interrupted run can simply be started again.
  *
- * Sign-in: set MAILFLARE_TOKEN to a session token (DevTools → Application → Local Storage →
- * mailflare-session-token), or pass --email and enter the password (and a 2FA code) when asked.
- * MAILFLARE_PASSWORD skips the prompt.
+ * Sign-in: set MAILFLARE_TOKEN to the ep_session cookie value, or pass --email and enter the
+ * password (and a 2FA code) when asked. MAILFLARE_PASSWORD skips the prompt. The web app keeps
+ * the session in an HttpOnly cookie and does not put it in local storage.
  *
  * Options:
  *   --dry-run               parse the file and print where messages would go
@@ -49,6 +49,13 @@ function prompt(question, { hidden = false } = {}) {
 	});
 }
 
+function sessionCookie(response) {
+	const lines = typeof response.headers.getSetCookie === "function" ? response.headers.getSetCookie() : [];
+	const raw = lines.find((line) => line.startsWith("ep_session=")) ?? response.headers.get("set-cookie") ?? "";
+	const match = raw.match(/(?:^|;\s*)ep_session=([^;]+)/);
+	return match ? decodeURIComponent(match[1]) : "";
+}
+
 class MailflareClient {
 	constructor(baseUrl, token) {
 		this.baseUrl = baseUrl.replace(/\/$/, "");
@@ -64,26 +71,29 @@ class MailflareClient {
 			body: JSON.stringify({ email, password }),
 		});
 		let data = await login.json().catch(() => ({}));
+		let signedIn = login;
 		if (!login.ok) {
 			throw new Error(`Sign-in failed (${login.status}): ${JSON.stringify(data.error ?? data)}. If sign-in uses a captcha, set MAILFLARE_TOKEN instead.`);
 		}
 		if (data.mfaRequired) {
 			const code = await prompt("Two-factor code: ");
-			const verify = await fetch(`${url}/api/auth/mfa/verify`, {
+			signedIn = await fetch(`${url}/api/auth/mfa/verify`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json", Origin: url },
 				body: JSON.stringify({ challengeToken: data.challengeToken, code }),
 			});
-			data = await verify.json().catch(() => ({}));
-			if (!verify.ok) throw new Error(`Two-factor verification failed (${verify.status}): ${data.error ?? ""}`);
+			data = await signedIn.json().catch(() => ({}));
+			if (!signedIn.ok) throw new Error(`Two-factor verification failed (${signedIn.status}): ${data.error ?? ""}`);
 		}
-		if (!data.token) throw new Error("Sign-in returned no session token");
-		return new MailflareClient(url, data.token);
+		const session = sessionCookie(signedIn);
+		if (!session) throw new Error("Sign-in did not set a session cookie");
+		return new MailflareClient(url, session);
 	}
 
 	async request(path, init = {}) {
 		const headers = new Headers(init.headers);
-		headers.set("Authorization", `Bearer ${this.token}`);
+		headers.set("Cookie", `ep_session=${encodeURIComponent(this.token)}`);
+		headers.set("Origin", this.baseUrl);
 		const response = await fetch(`${this.baseUrl}${path}`, { ...init, headers });
 		const text = await response.text();
 		let data;

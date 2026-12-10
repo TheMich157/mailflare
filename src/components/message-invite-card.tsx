@@ -225,8 +225,6 @@ export function MessageInviteCard({ messageId, hasCalendarAttachment, className 
 			try {
 				const headers: Record<string, string> = { "Content-Type": "application/json" };
 				try {
-					const token = window.localStorage.getItem("mailflare-session-token");
-					if (token) headers["Authorization"] = `Bearer ${token}`;
 					headers["X-Time-Zone"] = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
 				} catch { /* private mode */ }
 				void fetch(`/api/messages/${messageId}/invite`, {

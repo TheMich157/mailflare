@@ -6,6 +6,7 @@ import { ensureMailboxDomainRouting } from "@/lib/mailboxes/domain-addresses";
 import { newId } from "@/lib/ids";
 import { listAccessibleMailboxes } from "@/lib/mailboxes/access";
 import { isReportAddressReserved } from "@/lib/deliverability/report-address";
+import { resolvedUseAllDomains } from "@/lib/company/domain-policy";
 import type { SessionUser } from "@/lib/auth/types";
 
 export async function ensurePersonalMailbox(env: CloudflareEnv, db: AppDatabase, user: SessionUser) {
@@ -33,6 +34,11 @@ export async function ensurePersonalMailbox(env: CloudflareEnv, db: AppDatabase,
 	}
 
 	const id = newId("mbx");
+	const useAllDomains = resolvedUseAllDomains({
+		role: user.role,
+		mailboxType: "personal",
+		hostname,
+	});
 	try {
 		await db.insert(mailboxes).values({
 			id,
@@ -41,12 +47,13 @@ export async function ensurePersonalMailbox(env: CloudflareEnv, db: AppDatabase,
 			localPart,
 			displayName: user.name || localPart,
 			type: "personal",
+			useAllDomains,
 		});
 	} catch {
 		return current;
 	}
 	try {
-		await ensureMailboxDomainRouting(env, db, { id, domainId: domain.id, localPart, useAllDomains: true });
+		await ensureMailboxDomainRouting(env, db, { id, domainId: domain.id, localPart, useAllDomains });
 	} catch {
 		// Mailbox visibility should not depend on routing API availability.
 	}

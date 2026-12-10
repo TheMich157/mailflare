@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { authFetch } from "@/lib/auth/client";
+import { StepUpDialog } from "@/components/settings/step-up-dialog";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { defaultTranslator } from "@/lib/i18n/utils";
 import { AccountAliases } from "./account-aliases";
@@ -73,6 +74,7 @@ export default function AccountsPage() {
 	const [deleteOpen, setDeleteOpen] = useState(false);
 	const [restoringId, setRestoringId] = useState<string | null>(null);
 	const [mintingId, setMintingId] = useState<string | null>(null);
+	const [mintTarget, setMintTarget] = useState<Account | null>(null);
 	const [mintedFlectar, setMintedFlectar] = useState<{ email: string; sessionUrl: string; appPassword: string } | null>(null);
 	const [copiedField, setCopiedField] = useState<string | null>(null);
 	const [sharedMailboxes, setSharedMailboxes] = useState<SharedMailboxRow[]>([]);
@@ -146,7 +148,6 @@ export default function AccountsPage() {
 					localPart: (deptLocalPart.trim() || "mail").toLowerCase(),
 					displayName: deptDisplayName.trim() || deptSubdomain.trim() || deptLocalPart.trim(),
 					type: "shared",
-					companyPolicy: true,
 				}),
 			});
 			const data = (await response.json()) as { error?: unknown };
@@ -172,16 +173,33 @@ export default function AccountsPage() {
 		} catch {}
 	}
 
-	async function mintFlectarKey(account: Account) {
+	function mintFlectarKey(account: Account) {
+		if (account.role === "admin" && account.id !== currentUser?.id) {
+			setMessage("An admin can only mint their own Flectar Mail key.");
+			return;
+		}
+		setMessage(null);
+		setMintTarget(account);
+	}
+
+	async function mintFlectarKeyAfterStepUp(stepUpToken: string) {
+		const account = mintTarget;
+		if (!account) return;
 		setMintingId(account.id);
 		setMessage(null);
 		try {
-			const response = await authFetch(`/api/accounts/${account.id}/flectar-key`, { method: "POST" });
+			const response = await authFetch(`/api/accounts/${account.id}/flectar-key`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ stepUpToken }),
+			});
 			const data = (await response.json()) as { jmap?: { email: string; sessionUrl: string; appPassword: string }; error?: string };
 			if (!response.ok || !data.jmap) throw new Error(data.error ?? "Failed to mint Flectar Mail key");
+			setMintTarget(null);
 			setMintedFlectar(data.jmap);
 		} catch (error) {
 			setMessage(error instanceof Error ? error.message : "Failed to mint Flectar Mail key");
+			return true;
 		} finally {
 			setMintingId(null);
 		}
@@ -227,7 +245,6 @@ export default function AccountsPage() {
 					password,
 					role: effectiveRole,
 					useAllDomains: isOfficial ? useAllDomains : false,
-					companyPolicy: true,
 					aliases: aliases.map(({ domainId, localPart }) => ({ domainId, localPart })),
 				}),
 			});
@@ -539,5 +556,16 @@ export default function AccountsPage() {
 			<AccountAliases domains={aliasDomains} domainId={domainId} username={username} useAllDomains={accountTier === "official_holder" ? useAllDomains : false} onUseAllDomainsChange={setUseAllDomains} showUseAllDomains={accountTier === "official_holder"} aliases={aliases} onAliasesChange={setAliases} />
 			{message && <p role="alert" className="text-sm text-red-600">{message}</p>}<Button type="submit" disabled={saving || !apexDomain || (accountTier === "department_staff" && !staffSubdomain.trim())}>{saving ? "Provisioning…" : (accountTier === "official_holder" ? "Create Official Holder" : "Create Staff Profile")}</Button>
 		</fieldset></form></DialogContent></Dialog>
+		<StepUpDialog
+			open={!!mintTarget}
+			hasPassword
+			hasPasskey
+			action="admin.app_password"
+			targetUserId={mintTarget?.id}
+			title="Mint a Flectar Mail key"
+			description="Confirm it is you. The key is shown once and keeps working after you sign out."
+			onOpenChange={(open) => { if (!open) setMintTarget(null); }}
+			onAuthorized={mintFlectarKeyAfterStepUp}
+		/>
 	</div>;
 }

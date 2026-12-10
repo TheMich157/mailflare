@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { trustReverseProxy } from "@/lib/http/forwarded";
 import { pipeline, Readable } from "node:stream";
 
 type FetchHandler = (request: Request, env: CloudflareEnv) => Promise<Response | null>;
@@ -10,7 +11,7 @@ function requestOrigin(request: IncomingMessage, env: Pick<CloudflareEnv, "APP_U
 	} catch {
 		// Fall through to the Host header.
 	}
-	const trustProxy = ["1", "true", "yes"].includes((process.env.TRUST_PROXY ?? "").toLowerCase());
+	const trustProxy = trustReverseProxy();
 	const forwarded = request.headers["x-forwarded-proto"];
 	const hop = (Array.isArray(forwarded) ? forwarded.at(-1) : forwarded)?.split(",").at(-1)?.trim().toLowerCase();
 	const protocol = trustProxy && (hop === "https" || hop === "http") ? hop : "http";

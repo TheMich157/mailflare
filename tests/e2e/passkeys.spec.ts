@@ -29,6 +29,14 @@ async function resetDemo(request: APIRequestContext) {
 	expect(body?.ok).toBe(true);
 }
 
+async function sessionHeaders(page: Page): Promise<Record<string, string>> {
+	const cookies = await page.context().cookies();
+	return {
+		Cookie: cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join("; "),
+		Origin: new URL(page.url()).origin,
+	};
+}
+
 test.beforeAll(async ({ request }) => {
 	await prepareDatabase(request);
 });
@@ -235,9 +243,8 @@ test("passkey lifecycle: add, rename, sign in, second step, password removal", a
 	await expect(page.getByRole("switch", { name: "Require a second step after password sign-in" })).toHaveAttribute("aria-checked", "true");
 
 	// A password alone cannot mint a step-up grant once a second step is required.
-	const sessionToken = await page.evaluate(() => localStorage.getItem("mailflare-session-token"));
 	const passwordOnlyStepUp = await request.post("/api/auth/step-up", {
-		headers: { Authorization: `Bearer ${sessionToken}` },
+		headers: await sessionHeaders(page),
 		data: { password: PASSWORD, action: "passkey.add" },
 	});
 	expect(passwordOnlyStepUp.status()).toBe(401);
@@ -369,9 +376,8 @@ test("adding a password chooses its second-factor policy with one passkey scan",
 	expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
 	expect(bounds.y + bounds.height).toBeLessThanOrEqual(844);
 	await page.screenshot({ path: test.info().outputPath("password-policy-mobile.png"), animations: "disabled" });
-	const sessionToken = await page.evaluate(() => localStorage.getItem("mailflare-session-token"));
 	const unverified = await request.post("/api/settings/password", {
-		headers: { Authorization: `Bearer ${sessionToken}` },
+		headers: await sessionHeaders(page),
 		data: { newPassword: PASSWORD, stepUpToken: "invalid-proof", requireSecondFactor: false },
 	});
 	expect(unverified.status()).toBe(401);
@@ -431,20 +437,16 @@ test("removing the last passkey warns and disables its second-factor requirement
 	await expect(page.getByText("Playwright passkey", { exact: true })).toBeVisible();
 	await expect(toggle).toHaveAttribute("aria-checked", "true");
 	await page.getByRole("button", { name: "Remove Playwright passkey", exact: true }).click();
-	const sessionToken = await page.evaluate(() => localStorage.getItem("mailflare-session-token"));
-	const passkeysResponse = await request.get("/api/settings/security", {
-		headers: { Authorization: `Bearer ${sessionToken}` },
-	});
+	const headers = await sessionHeaders(page);
+	const passkeysResponse = await request.get("/api/settings/security", { headers });
 	expect(passkeysResponse.ok()).toBe(true);
 	const security = await passkeysResponse.json();
 	const unverified = await request.delete(`/api/settings/passkeys/${security.passkeys[0].id}`, {
-		headers: { Authorization: `Bearer ${sessionToken}` },
+		headers,
 		data: { stepUpToken: "invalid-proof" },
 	});
 	expect(unverified.status()).toBe(401);
-	const unchanged = await request.get("/api/settings/security", {
-		headers: { Authorization: `Bearer ${sessionToken}` },
-	});
+	const unchanged = await request.get("/api/settings/security", { headers });
 	const unchangedSecurity = await unchanged.json();
 	expect(unchangedSecurity.requireSecondFactor).toBe(true);
 	expect(unchangedSecurity.passkeys).toHaveLength(1);

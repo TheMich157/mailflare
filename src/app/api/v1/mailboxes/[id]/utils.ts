@@ -3,7 +3,7 @@ import { and, eq, or } from "drizzle-orm";
 import { getEnv } from "@/lib/cloudflare";
 import { getDb } from "@/db";
 import { domains, mailboxEmailBranding, mailboxes, users } from "@/db/schema";
-import { canUseAllDomainsPolicy } from "@/lib/company/domain-policy";
+import { canUseAllDomainsPolicy, isOfficialHolder } from "@/lib/company/domain-policy";
 import { authenticateAdminApiKey } from "@/lib/api/admin-auth";
 import { updateMailboxSchema } from "@/lib/validators";
 import { getMailboxUpdateValues } from "@/app/api/mailboxes/[id]/utils";
@@ -65,7 +65,10 @@ export async function PATCH(request: Request, { params }: AdminMailboxRouteParam
 	const db = getDb(access.env);
 	if (parsed.data.useAllDomains === true) {
 		if (!canUseAllDomainsPolicy({
-			isOfficialHolder: access.mailbox!.ownerRole === "admin",
+			isOfficialHolder: isOfficialHolder({
+				role: access.mailbox!.ownerRole,
+				mailboxType: access.mailbox!.type as "personal" | "shared",
+			}),
 			mailboxType: access.mailbox!.type as "personal" | "shared",
 			primaryHostname: access.mailbox!.hostname,
 		})) {

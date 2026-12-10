@@ -121,7 +121,7 @@ test("assistant reads mail, creates an editable reply draft, and invokes tools t
 	globalThis.__mailflareNodeEnv = env;
 	t.after(() => { delete globalThis.__mailflareNodeEnv; });
 	const token = await createSession(env, "user-1");
-	const request = new Request("http://mailflare.local/api/agent/chat", { method: "POST", headers: { Origin: "http://mailflare.local", Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ mailboxId: "mailbox-1", text: "What arrived in my inbox?" }) });
+	const request = new Request("http://mailflare.local/api/agent/chat", { method: "POST", headers: { Origin: "http://mailflare.local", Cookie: `ep_session=${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ mailboxId: "mailbox-1", text: "What arrived in my inbox?" }) });
 	const routeResponse = await postAgentChat(request);
 	assert.equal(routeResponse.status, 200);
 	const routeEvents = (await routeResponse.text()).trim().split("\n").map((line) => JSON.parse(line));

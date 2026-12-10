@@ -9,7 +9,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const api = join(root, "src", "app", "api");
 
 // Every cookie-authenticated handler resolves its user through getCurrentUser (src/lib/auth/cookies.ts),
-// which refuses a state-changing request whose origin is not the app's own. Bearer tokens are exempt.
+// which refuses a state-changing request whose origin is not the app's own. A bearer header is not a session.
 const { app } = await loadApp("mutation-origin", `
 	export { getCurrentUser, requireUser } from "./src/lib/auth/cookies.ts";
 	export { isSameOriginRequest } from "./src/lib/auth/origin.ts";`, {
@@ -31,18 +31,19 @@ test("a cookie session is refused on a mutation from another origin", async () =
 	}
 });
 
-test("reads and bearer-token requests are unaffected", async () => {
+test("reads stay open and a bearer header does not skip the origin check", async () => {
 	assert.ok(await call("GET"));
 	assert.ok(await call("GET", { "Sec-Fetch-Site": "cross-site" }));
-	assert.ok(await call("POST", { Authorization: "Bearer bearer" }));
+	assert.equal(await call("POST", { Authorization: "Bearer bearer" }), null);
+	assert.ok(await call("POST", { Authorization: "Bearer bearer", Origin: "https://mail.example.com" }));
 	await assert.rejects(app.requireUser({}, new Request("https://mail.example.com/api/x", { method: "POST" })));
 });
 
 // On the Node server Next builds request.url from the bind address, so the expected origin comes from
 // APP_URL, or from Host plus a trusted x-forwarded-proto, never from request.url.
-const node = (env, run) => {
+const node = async (env, run) => {
 	globalThis.__mailflareNodeEnv = { MAILFLARE_RUNTIME: "node", ...env };
-	try { return run(); } finally { delete globalThis.__mailflareNodeEnv; }
+	try { return await run(); } finally { delete globalThis.__mailflareNodeEnv; }
 };
 const nodeCall = (env, headers, method = "POST") => node(env, () => app.getCurrentUser({}, new Request("http://0.0.0.0:3000/api/x", { method, headers })));
 
@@ -81,13 +82,13 @@ test("a request with neither Origin nor Sec-Fetch-Site is refused, on Workers an
 	assert.equal(await nodeCall({}, { host: "mail.example.com", "Sec-Fetch-Site": "none" }), null);
 });
 
-test("the account switcher uses the same strict check, with no bearer or missing-Origin exemption", () => {
+test("the account switcher uses the same strict check, with no bearer or missing-Origin exemption", async () => {
 	const strict = (env, headers) => node(env, () => app.isSameOriginRequest(new Request("http://0.0.0.0:3000/api/auth/switch", { method: "POST", headers })));
-	assert.equal(strict({ APP_URL: "https://mail.example.com" }, {}), false);
-	assert.equal(strict({ APP_URL: "https://mail.example.com" }, { Authorization: "Bearer x" }), false);
-	assert.equal(strict({ APP_URL: "https://mail.example.com" }, { Origin: "https://mail.example.com" }), true);
-	assert.equal(strict({ APP_URL: "https://mail.example.com" }, { Origin: "https://evil.example.com" }), false);
-	assert.equal(strict({}, { host: "mail.example.com:3000", Origin: "http://mail.example.com:3000" }), true);
+	assert.equal(await strict({ APP_URL: "https://mail.example.com" }, {}), false);
+	assert.equal(await strict({ APP_URL: "https://mail.example.com" }, { Authorization: "Bearer x" }), false);
+	assert.equal(await strict({ APP_URL: "https://mail.example.com" }, { Origin: "https://mail.example.com" }), true);
+	assert.equal(await strict({ APP_URL: "https://mail.example.com" }, { Origin: "https://evil.example.com" }), false);
+	assert.equal(await strict({}, { host: "mail.example.com:3000", Origin: "http://mail.example.com:3000" }), true);
 });
 
 // Handlers that never authenticate with the session cookie, so the origin rule does not apply to them.
@@ -116,7 +117,7 @@ const EXEMPT = {
 	"setup/domain/route.ts": "first-run setup, only works before any account exists",
 	"setup/domain/mx/route.ts": "first-run setup, only works before any account exists",
 	"setup/prepare/route.ts": "first-run setup, refuses a database that already has tables",
-	"seed/route.ts": "development seeding, refuses outside a fresh dev database",
+	"seed/route.ts": "development and test seeding, refused in production and on Railway",
 };
 const exemptReason = (relative) => Object.entries(EXEMPT).find(([prefix]) => relative === prefix || (prefix.endsWith("/") && relative.startsWith(prefix)))?.[1];
 // Handlers that read the session cookie themselves instead of through getCurrentUser must carry their own check.

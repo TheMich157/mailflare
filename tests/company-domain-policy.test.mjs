@@ -18,49 +18,32 @@ await build({
 	logLevel: "silent",
 });
 
-const { initialUseAllDomains } = await import(pathToFileURL(join(outDir, "policy.mjs")).href);
+const { canUseAllDomainsPolicy, getApexPolicyError, isOfficialHolder, resolvedUseAllDomains } = await import(pathToFileURL(join(outDir, "policy.mjs")).href);
+
+test("an official holder is an admin personal mailbox", () => {
+	assert.equal(isOfficialHolder({ role: "admin", mailboxType: "personal" }), true);
+	assert.equal(isOfficialHolder({ role: "admin" }), true);
+	assert.equal(isOfficialHolder({ role: "admin", mailboxType: "shared" }), false);
+	assert.equal(isOfficialHolder({ role: "user", mailboxType: "personal" }), false);
+});
 
 test("a department subdomain mailbox stays on that subdomain", () => {
-	assert.equal(initialUseAllDomains({
-		companyPolicy: false,
-		isOfficialHolder: true,
-		mailboxType: "shared",
-		hostname: "hr.clipsyncloud.com",
-	}), false);
-	assert.equal(initialUseAllDomains({
-		companyPolicy: true,
-		isOfficialHolder: false,
-		mailboxType: "personal",
-		hostname: "support.clipsyncloud.com",
-	}), false);
+	assert.equal(resolvedUseAllDomains({ role: "admin", mailboxType: "shared", hostname: "hr.clipsyncloud.com" }), false);
+	assert.equal(resolvedUseAllDomains({ role: "user", mailboxType: "personal", hostname: "support.clipsyncloud.com", requested: true }), false);
+	assert.equal(getApexPolicyError({ hostname: "hr.clipsyncloud.com", isOfficialHolder: false, mailboxType: "personal" }), null);
 });
 
 test("a shared inbox never claims the apex or sibling domains", () => {
-	assert.equal(initialUseAllDomains({
-		companyPolicy: false,
-		isOfficialHolder: true,
-		mailboxType: "shared",
-		hostname: "clipsyncloud.com",
-	}), false);
+	assert.equal(canUseAllDomainsPolicy({ isOfficialHolder: true, mailboxType: "shared", primaryHostname: "clipsyncloud.com" }), false);
+	assert.equal(resolvedUseAllDomains({ role: "admin", mailboxType: "shared", hostname: "clipsyncloud.com" }), false);
+	assert.match(getApexPolicyError({ hostname: "clipsyncloud.com", isOfficialHolder: true, mailboxType: "shared" }), /Shared department/);
 });
 
-test("a personal apex mailbox keeps the historical default unless company policy says otherwise", () => {
-	assert.equal(initialUseAllDomains({
-		companyPolicy: false,
-		isOfficialHolder: false,
-		mailboxType: "personal",
-		hostname: "one.test",
-	}), true);
-	assert.equal(initialUseAllDomains({
-		companyPolicy: true,
-		isOfficialHolder: false,
-		mailboxType: "personal",
-		hostname: "clipsyncloud.com",
-	}), false);
-	assert.equal(initialUseAllDomains({
-		companyPolicy: true,
-		isOfficialHolder: true,
-		mailboxType: "personal",
-		hostname: "clipsyncloud.com",
-	}), true);
+test("only an official holder on the apex can opt into every domain", () => {
+	assert.equal(resolvedUseAllDomains({ role: "user", mailboxType: "personal", hostname: "one.test" }), false);
+	assert.equal(resolvedUseAllDomains({ role: "user", mailboxType: "personal", hostname: "clipsyncloud.com", requested: true }), false);
+	assert.equal(resolvedUseAllDomains({ role: "admin", mailboxType: "personal", hostname: "clipsyncloud.com" }), true);
+	assert.equal(resolvedUseAllDomains({ role: "admin", mailboxType: "personal", hostname: "clipsyncloud.com", requested: false }), false);
+	assert.match(getApexPolicyError({ hostname: "clipsyncloud.com", isOfficialHolder: false, mailboxType: "personal" }), /Official Holders/);
+	assert.equal(getApexPolicyError({ hostname: "clipsyncloud.com", isOfficialHolder: true, mailboxType: "personal" }), null);
 });

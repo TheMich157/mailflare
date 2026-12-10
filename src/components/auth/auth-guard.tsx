@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { fetchSessionInfo, peekSessionInfo } from "@/hooks/use-current-user";
 import type { AuthGuardProps } from "./auth-guard-types";
 import { LoadingTransition } from "@/components/loading-transition";
+import { setClientSessionToken } from "@/lib/auth/client";
 import { saveUserTimeZonePreference } from "@/lib/time/client";
 
 export function AuthGuard({ children, mode = "protected", requireMailbox, requireRole, requirePrimary, requireFeature, allowAuthenticated }: AuthGuardProps) {
@@ -35,7 +36,10 @@ export function AuthGuard({ children, mode = "protected", requireMailbox, requir
 				}
 
 				const data = response;
-				if (data.user?.id) saveUserTimeZonePreference(data.user.id, data.user.timeZone ?? null);
+				if (data.user?.id) {
+					saveUserTimeZonePreference(data.user.id, data.user.timeZone ?? null);
+					setClientSessionToken(data.user.id);
+				}
 				if (mode === "public") {
 					if (!allowAuthenticated) router.replace("/inbox");
 					return;

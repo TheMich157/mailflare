@@ -4,7 +4,7 @@ export type AuthFetchOptions = RequestInit & {
 
 export type AuthSessionResponse = {
 	ok?: boolean;
-	token?: string;
+	userId?: string;
 	redirect?: string;
 	error?: string;
 };

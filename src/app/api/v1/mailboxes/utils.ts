@@ -9,7 +9,7 @@ import { newId } from "@/lib/ids";
 import { mailboxSchema } from "@/lib/validators";
 import { ensureMailboxDomainRouting } from "@/lib/mailboxes/domain-addresses";
 import { normalizeRecipientLocalPart } from "@/lib/email/recipient-address";
-import { getApexPolicyError, initialUseAllDomains } from "@/lib/company/domain-policy";
+import { getApexPolicyError, isOfficialHolder, resolvedUseAllDomains } from "@/lib/company/domain-policy";
 
 export async function GET(request: Request) {
 	const env = getEnv();
@@ -43,14 +43,12 @@ export async function POST(request: Request) {
 	}
 	const [domain] = await db.select().from(domains).where(and(eq(domains.id, parsed.data.domainId), eq(domains.userId, auth.userId))).limit(1);
 	if (!domain) return NextResponse.json({ error: "Domain not found" }, { status: 404 });
-	if (parsed.data.companyPolicy) {
-		const apexPolicyError = getApexPolicyError({
-			hostname: domain.hostname,
-			isOfficialHolder: ownerRole === "admin",
-			mailboxType,
-		});
-		if (apexPolicyError) return NextResponse.json({ error: apexPolicyError }, { status: 403 });
-	}
+	const apexPolicyError = getApexPolicyError({
+		hostname: domain.hostname,
+		isOfficialHolder: isOfficialHolder({ role: ownerRole, mailboxType }),
+		mailboxType,
+	});
+	if (apexPolicyError) return NextResponse.json({ error: apexPolicyError }, { status: 403 });
 	const localPart = parsed.data.localPart.toLowerCase();
 	if (await isReportAddressReserved(env, domain.id, localPart)) return NextResponse.json({ error: "This address is reserved for DMARC reports" }, { status: 409 });
 	// Inbound routing resolves normalized local parts, so conflicts must too.
@@ -62,9 +60,8 @@ export async function POST(request: Request) {
 	if (domainMailboxes.some((row) => normalizeRecipientLocalPart(row.localPart) === normalized)) return NextResponse.json({ error: "Mailbox already exists" }, { status: 409 });
 	if (domainAliases.some((row) => normalizeRecipientLocalPart(row.localPart) === normalized)) return NextResponse.json({ error: "An alias already uses this address" }, { status: 409 });
 	const id = newId("mbx");
-	const useAllDomains = initialUseAllDomains({
-		companyPolicy: parsed.data.companyPolicy,
-		isOfficialHolder: ownerRole === "admin",
+	const useAllDomains = resolvedUseAllDomains({
+		role: ownerRole,
 		mailboxType,
 		hostname: domain.hostname,
 	});

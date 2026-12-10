@@ -1,4 +1,5 @@
 export type SetupStatus = {
+	ready?: boolean;
 	hasAdminAccount: boolean;
 	hasPrimaryDomain: boolean;
 	primaryDomain?: { hostname: string; sendingRequested: boolean } | null;

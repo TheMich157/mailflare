@@ -20,7 +20,7 @@ import { serveFetch } from "./runtime/fetch-adapter";
 import { applyMigrations } from "./runtime/migrate";
 import { startScheduler } from "./runtime/scheduler";
 import { startSmtpListener } from "./runtime/smtp";
-import { forwardedHop } from "@/lib/http/forwarded";
+import { forwardedHop, trustReverseProxy } from "@/lib/http/forwarded";
 
 /**
  * The self-hosted entrypoint: one Node process serving the Next app, the
@@ -59,7 +59,7 @@ async function main() {
 	// Set TRUST_PROXY=1 when a reverse proxy terminates in front of this
 	// process; the client IP it appended to x-forwarded-for is then trusted.
 	// Direct exposure must leave it unset so only the socket IP is trusted.
-	const trustProxy = ["1", "true", "yes"].includes((process.env.TRUST_PROXY ?? "").toLowerCase());
+	const trustProxy = trustReverseProxy();
 
 	const server = createServer((request, response) => {
 		// An mta-sts.<domain> host serves the policy file and nothing else of the app.

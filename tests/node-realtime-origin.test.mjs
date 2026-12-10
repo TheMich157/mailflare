@@ -22,9 +22,9 @@ test("a sibling-subdomain page cannot open the socket with the user's cookie", (
 	assert.equal(allowed({ host: "mail.example.com", "sec-fetch-site": "cross-site" }), false);
 });
 
-test("a handshake with no origin information is refused, a bearer token is not needed", () => {
+test("a handshake with no origin information is refused, including one that only carries a bearer token", () => {
 	assert.equal(allowed({ host: "mail.example.com" }), false);
-	assert.equal(allowed({ host: "mail.example.com", authorization: "Bearer abc" }), true);
+	assert.equal(allowed({ host: "mail.example.com", authorization: "Bearer abc" }), false);
 });
 
 test("the Node server applies the check and answers failed session lookups", () => {

@@ -1014,6 +1014,12 @@
         "CREATE TABLE `mailbox_email_branding` (\n\t`mailbox_id` text PRIMARY KEY NOT NULL,\n\t`enabled` integer,\n\t`logo_url` text,\n\t`accent_color` text,\n\t`secondary_color` text,\n\t`background_color` text,\n\t`card_color` text,\n\t`wordmark` text,\n\t`footer_text` text,\n\t`footer_links` text,\n\t`legal_line` text,\n\t`disclosure_footer` text,\n\t`updated_at` integer NOT NULL,\n\tFOREIGN KEY (`mailbox_id`) REFERENCES `mailboxes`(`id`) ON UPDATE no action ON DELETE cascade\n);",
         "ALTER TABLE `user_compose_preferences` ADD `signature` text;"
       ]
+    },
+    {
+      "name": "0104_one_primary_admin.sql",
+      "statements": [
+        "CREATE UNIQUE INDEX `users_one_primary_admin_idx` ON `users` (`is_primary_admin`) WHERE `is_primary_admin` = 1;"
+      ]
     }
   ]
 }

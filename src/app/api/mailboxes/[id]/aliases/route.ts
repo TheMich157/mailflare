@@ -11,6 +11,7 @@ import { newId } from "@/lib/ids";
 import { getMailboxDomainAddresses } from "@/lib/mailboxes/domain-addresses";
 import { getMailboxSettingsAccess } from "@/lib/mailboxes/settings-access";
 import { normalizeRecipientLocalPart } from "@/lib/email/recipient-address";
+import { getApexPolicyError, isOfficialHolder } from "@/lib/company/domain-policy";
 import { mailboxAliasBodySchema, updateMailboxAliasSchema } from "@/lib/validators";
 import type { MailboxRouteParams } from "../types";
 
@@ -139,6 +140,12 @@ export async function POST(request: Request, { params }: MailboxRouteParams) {
 				.limit(1)
 		: [];
 	if (!domain) return NextResponse.json({ error: "Domain not found" }, { status: 404 });
+	const apexPolicyError = getApexPolicyError({
+		hostname: domain.hostname,
+		isOfficialHolder: isOfficialHolder({ role: mailbox.ownerRole, mailboxType: mailbox.type }),
+		mailboxType: mailbox.type === "shared" ? "shared" : "personal",
+	});
+	if (apexPolicyError) return NextResponse.json({ error: apexPolicyError }, { status: 403 });
 
 	// Routing matches normalized local parts, so conflicts must too: an alias
 	// that only differs by dots or a +suffix would shadow or be shadowed.

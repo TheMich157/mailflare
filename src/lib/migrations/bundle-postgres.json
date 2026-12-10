@@ -588,6 +588,12 @@
         "ALTER TABLE \"mailbox_email_branding\" ADD CONSTRAINT \"mailbox_email_branding_mailbox_id_mailboxes_id_fk\" FOREIGN KEY (\"mailbox_id\") REFERENCES \"public\".\"mailboxes\"(\"id\") ON DELETE cascade ON UPDATE no action;",
         "ALTER TABLE \"user_compose_preferences\" ADD COLUMN \"signature\" text;"
       ]
+    },
+    {
+      "name": "0028_one_primary_admin.sql",
+      "statements": [
+        "CREATE UNIQUE INDEX \"users_one_primary_admin_idx\" ON \"users\" (\"is_primary_admin\") WHERE \"is_primary_admin\";"
+      ]
     }
   ]
 }

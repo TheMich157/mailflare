@@ -85,7 +85,7 @@ function setup() {
 	globalThis.deletedRoutes = [];
 
 	sqlite.exec(`
-		INSERT INTO users(id, name, email, disabled) VALUES ('u-owner', 'Alice Owner', 'alice@example.test', 0);
+		INSERT INTO users(id, name, email, role, disabled) VALUES ('u-owner', 'Alice Owner', 'alice@example.test', 'admin', 0);
 		INSERT INTO domains(id, user_id, hostname, status, zone_id, receiving_provider) VALUES
 			('d1', 'u-owner', 'example.test', 'active', 'z1', 'cloudflare'),
 			('d2', 'u-owner', 'masked.test', 'active', 'z2', 'cloudflare');

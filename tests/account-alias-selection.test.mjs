@@ -55,9 +55,10 @@ async function fixture(t, { rules = [], failAddress, slowAddress } = {}) {
 			('admin', 'owner@one.test', 'hash', 'Owner', 'admin', 1, 1),
 			('other', 'owner@foreign.test', 'hash', 'Other', 'admin', 0, 1);
 		INSERT INTO domains (id, user_id, hostname, zone_id, status, created_at) VALUES
-			('one', 'admin', 'one.test', 'zone-one', 'active', 1),
-			('two', 'admin', 'two.test', 'zone-two', 'active', 1),
-			('pending', 'admin', 'pending.test', 'zone-pending', 'pending', 1),
+			('one', 'admin', 'staff.one.test', 'zone-one', 'active', 1),
+			('two', 'admin', 'sales.two.test', 'zone-two', 'active', 1),
+			('pending', 'admin', 'pending.staff.one.test', 'zone-pending', 'pending', 1),
+			('apex', 'admin', 'one.test', 'zone-apex', 'active', 1),
 			('foreign', 'other', 'foreign.test', 'zone-foreign', 'active', 1);
 		INSERT INTO license_settings (id, instance_id, plan, state, features, updated_at)
 			VALUES ('default', 'test-instance', 'team', 'active', '[]', 1);
@@ -97,9 +98,13 @@ async function fixture(t, { rules = [], failAddress, slowAddress } = {}) {
 	});
 	const post = (kind, overrides = {}, token) => {
 		const handler = kind === "dashboard" ? dashboardCreate : apiCreate;
+		const credential = token ?? (kind === "dashboard" ? session : key.fullKey);
+		const headers = kind === "dashboard"
+			? { Cookie: `ep_session=${encodeURIComponent(credential)}`, Origin: "https://mailflare.test", "Content-Type": "application/json" }
+			: { Authorization: `Bearer ${credential}`, "Content-Type": "application/json" };
 		return handler(new Request(`https://mailflare.test/api/${kind === "dashboard" ? "" : "v1/"}accounts`, {
 			method: "POST",
-			headers: { Authorization: `Bearer ${token ?? (kind === "dashboard" ? session : key.fullKey)}`, "Content-Type": "application/json" },
+			headers,
 			body: JSON.stringify({ username: "sam", domainId: "one", password: "test-password", ...overrides }),
 		}));
 	};
@@ -108,7 +113,7 @@ async function fixture(t, { rules = [], failAddress, slowAddress } = {}) {
 		return row && { id: row.id, userId: row.user_id, domainId: row.domain_id, localPart: row.local_part, useAllDomains: !!row.use_all_domains };
 	};
 	const list = () => dashboardList(new Request("https://mailflare.test/api/accounts", {
-		headers: { Authorization: `Bearer ${session}` },
+		headers: { Cookie: `ep_session=${encodeURIComponent(session)}` },
 	}));
 	const signIn = (email, password = "test-password") => login(new Request("https://mailflare.test/api/auth/login", {
 		method: "POST",
@@ -125,11 +130,11 @@ for (const kind of ["dashboard", "api"]) {
 		const mailbox = f.mailbox();
 		assert.ok(f.database.db.prepare("SELECT booking_username FROM users WHERE id = ?").get(mailbox.userId).booking_username);
 		assert.equal(mailbox.useAllDomains, false);
-		assert.deepEqual(await getMailboxDomainAddresses(f.db, mailbox), ["sam@one.test"]);
-		assert.equal((await resolveInboundAddress(f.db, "sam@one.test")).mailbox.mailboxId, mailbox.id);
-		assert.equal(await resolveInboundAddress(f.db, "sam@two.test"), null);
-		await assert.rejects(getAuthorizedSenderAddress(f.env, { userId: mailbox.userId, mailboxId: mailbox.id, from: "sam@two.test" }), /Sender address/);
-		assert.deepEqual(f.calls.filter((call) => call.method === "POST").map((call) => call.body.matchers[0].value), ["sam@one.test"]);
+		assert.deepEqual(await getMailboxDomainAddresses(f.db, mailbox), ["sam@staff.one.test"]);
+		assert.equal((await resolveInboundAddress(f.db, "sam@staff.one.test")).mailbox.mailboxId, mailbox.id);
+		assert.equal(await resolveInboundAddress(f.db, "sam@sales.two.test"), null);
+		await assert.rejects(getAuthorizedSenderAddress(f.env, { userId: mailbox.userId, mailboxId: mailbox.id, from: "sam@sales.two.test" }), /Sender address/);
+		assert.deepEqual(f.calls.filter((call) => call.method === "POST").map((call) => call.body.matchers[0].value), ["sam@staff.one.test"]);
 	});
 
 	test(`${kind}: explicit aliases receive and send through the same mailbox`, async (t) => {
@@ -137,28 +142,38 @@ for (const kind of ["dashboard", "api"]) {
 		const response = await f.post(kind, { useAllDomains: false, aliases: [{ domainId: "two", localPart: " Sales " }, { domainId: "one", localPart: "support" }] });
 		assert.equal(response.status, 201);
 		const body = await response.json();
-		assert.equal(body.account.email, "sam@one.test");
+		assert.equal(body.account.email, "sam@staff.one.test");
 		assert.equal("passwordHash" in body.account, false);
 		const mailbox = f.mailbox();
-		assert.deepEqual((await getMailboxDomainAddresses(f.db, mailbox)).sort(), ["sales@two.test", "sam@one.test", "support@one.test"]);
-		assert.equal((await resolveInboundAddress(f.db, "sales@two.test")).mailbox.mailboxId, mailbox.id);
-		assert.equal((await getAuthorizedSenderAddress(f.env, { userId: mailbox.userId, mailboxId: mailbox.id, from: "sales@two.test" })).mailboxId, mailbox.id);
-		assert.equal(await resolveInboundAddress(f.db, "sam@two.test"), null);
+		assert.deepEqual((await getMailboxDomainAddresses(f.db, mailbox)).sort(), ["sales@sales.two.test", "sam@staff.one.test", "support@staff.one.test"]);
+		assert.equal((await resolveInboundAddress(f.db, "sales@sales.two.test")).mailbox.mailboxId, mailbox.id);
+		assert.equal((await getAuthorizedSenderAddress(f.env, { userId: mailbox.userId, mailboxId: mailbox.id, from: "sales@sales.two.test" })).mailboxId, mailbox.id);
+		assert.equal(await resolveInboundAddress(f.db, "sam@sales.two.test"), null);
 		f.database.db.exec("INSERT INTO domains (id, user_id, hostname, zone_id, status, created_at) VALUES ('later', 'admin', 'later.test', 'manual', 'active', 1)");
 		assert.equal(await resolveInboundAddress(f.db, "sam@later.test"), null);
 		assert.equal((await getMailboxDomainAddresses(f.db, mailbox)).includes("sam@later.test"), false);
 	});
 }
 
-test("omitted settings preserve API compatibility; opting in includes future domains", async (t) => {
+test("omitted useAllDomains stays scoped, and only an apex admin can opt in", async (t) => {
 	const f = await fixture(t);
 	assert.equal((await f.post("api")).status, 201);
-	assert.equal(f.mailbox().useAllDomains, true);
-	assert.deepEqual(await getMailboxDomainAddresses(f.db, f.mailbox()), ["sam@one.test", "sam@two.test"]);
-	f.database.db.exec("INSERT INTO domains (id, user_id, hostname, zone_id, status, created_at) VALUES ('later', 'admin', 'later.test', 'manual', 'active', 1)");
-	assert.equal((await resolveInboundAddress(f.db, "sam@later.test")).mailbox.mailboxId, f.mailbox().id);
-	assert.equal((await f.post("dashboard", { username: "jane", useAllDomains: true, aliases: [{ domainId: "two", localPart: "billing" }] })).status, 201);
-	const address = await resolveInboundAddress(f.db, "billing@two.test");
+	assert.equal(f.mailbox().useAllDomains, false);
+	assert.deepEqual(await getMailboxDomainAddresses(f.db, f.mailbox()), ["sam@staff.one.test"]);
+	f.database.db.exec("INSERT INTO domains (id, user_id, hostname, zone_id, status, created_at) VALUES ('later', 'admin', 'later.staff.test', 'manual', 'active', 1)");
+	assert.equal(await resolveInboundAddress(f.db, "sam@later.staff.test"), null);
+	assert.equal((await f.post("api", { username: "pat", domainId: "apex" })).status, 403);
+	assert.equal((await f.post("api", { username: "lea", aliases: [{ domainId: "apex", localPart: "lea" }] })).status, 403);
+	const holder = await f.post("dashboard", { username: "ada", domainId: "apex", role: "admin", useAllDomains: true });
+	assert.equal(holder.status, 201, await holder.clone().text());
+	const ada = f.database.db.prepare("SELECT use_all_domains AS useAllDomains FROM mailboxes WHERE local_part = 'ada'").get();
+	assert.equal(!!ada.useAllDomains, true);
+	f.database.db.exec("INSERT INTO domains (id, user_id, hostname, zone_id, status, created_at) VALUES ('later-apex', 'admin', 'later.test', 'manual', 'active', 1)");
+	assert.equal((await resolveInboundAddress(f.db, "ada@later.test")).mailbox.localPart, "ada");
+	const scoped = await f.post("dashboard", { username: "jane", useAllDomains: true, aliases: [{ domainId: "two", localPart: "billing" }] });
+	assert.equal(scoped.status, 201);
+	assert.equal(!!f.database.db.prepare("SELECT use_all_domains AS useAllDomains FROM mailboxes WHERE local_part = 'jane'").get().useAllDomains, false);
+	const address = await resolveInboundAddress(f.db, "billing@sales.two.test");
 	assert.equal(address.mailbox.localPart, "jane");
 });
 
@@ -169,7 +184,7 @@ test("admin MCP forwards alias selection to the same account creation handler", 
 	const result = await handlers.get("manage_accounts")({ action: "create", data: { username: "sam", domainId: "one", password: "test-password", useAllDomains: false, aliases: [{ domainId: "two", localPart: "sales" }] } });
 	assert.equal(result.isError, false);
 	assert.equal(JSON.parse(result.content[0].text).status, 201);
-	assert.deepEqual((await getMailboxDomainAddresses(f.db, f.mailbox())).sort(), ["sales@two.test", "sam@one.test"]);
+	assert.deepEqual((await getMailboxDomainAddresses(f.db, f.mailbox())).sort(), ["sales@sales.two.test", "sam@staff.one.test"]);
 });
 
 test("invalid, duplicate, foreign, and inactive aliases fail before provisioning", async (t) => {
@@ -210,8 +225,8 @@ test("explicit addresses take precedence over implicit all-domain aliases", asyn
 	const f = await fixture(t);
 	f.database.db.exec("INSERT INTO mailboxes (id, user_id, domain_id, local_part, use_all_domains, created_at) VALUES ('existing', 'admin', 'one', 'sales', 1, 1)");
 	assert.equal((await f.post("api", { useAllDomains: false, aliases: [{ domainId: "two", localPart: "sales" }] })).status, 201);
-	assert.equal((await resolveInboundAddress(f.db, "sales@two.test")).mailbox.mailboxId, f.mailbox().id);
-	assert.equal((await resolveInboundAddress(f.db, "sales@one.test")).mailbox.mailboxId, "existing");
+	assert.equal((await resolveInboundAddress(f.db, "sales@sales.two.test")).mailbox.mailboxId, f.mailbox().id);
+	assert.equal((await resolveInboundAddress(f.db, "sales@staff.one.test")).mailbox.mailboxId, "existing");
 });
 
 test("database failures leave no partial account, aliases, or routing rules", async (t) => {
@@ -231,8 +246,8 @@ function workerRule(id, address, enabled) {
 
 for (const enabled of [true, false]) {
 	test(`routing failure cleans up completed requests and preserves a previously ${enabled ? "enabled" : "disabled"} rule`, async (t) => {
-		const original = workerRule("old", "sam@one.test", enabled);
-		const f = await fixture(t, { rules: [original], failAddress: "broken@two.test", slowAddress: "slow@two.test" });
+		const original = workerRule("old", "sam@staff.one.test", enabled);
+		const f = await fixture(t, { rules: [original], failAddress: "broken@sales.two.test", slowAddress: "slow@sales.two.test" });
 		const response = await f.post("api", { useAllDomains: false, aliases: [{ domainId: "two", localPart: "slow" }, { domainId: "two", localPart: "broken" }] });
 		assert.equal(response.status, 502);
 		assert.deepEqual(f.currentRules, [original]);
@@ -260,13 +275,13 @@ test("an admin can create unlimited accounts with email and password, and those 
 	for (const username of ["ada", "bea", "cy"]) {
 		const created = await f.post("dashboard", { username, password });
 		assert.equal(created.status, 201, username);
-		assert.equal((await created.json()).account.email, `${username}@one.test`);
-		const signedIn = await f.signIn(`${username}@one.test`, password);
+		assert.equal((await created.json()).account.email, `${username}@staff.one.test`);
+		const signedIn = await f.signIn(`${username}@staff.one.test`, password);
 		assert.equal(signedIn.status, 200, username);
 		const body = await signedIn.json();
 		assert.equal(body.ok, true);
-		assert.equal(typeof body.token, "string");
-		assert.equal(body.token.length > 0, true);
+		assert.equal(body.token, undefined);
+		assert.match(signedIn.headers.get("set-cookie") ?? "", /ep_session=/);
 	}
 	const listed = await f.list();
 	assert.equal(listed.status, 200);
@@ -283,7 +298,7 @@ for (const separateDomains of [false, true]) {
 		const aliases = Array.from({ length: 125 }, (_, i) => ({ domainId: separateDomains ? `domain${i}` : "two", localPart: `alias${i}` }));
 		if (separateDomains) {
 			const insert = f.database.db.prepare("INSERT INTO domains (id, user_id, hostname, zone_id, status, created_at) VALUES (?, 'admin', ?, 'manual', 'active', 1)");
-			for (const alias of aliases) insert.run(alias.domainId, `${alias.domainId}.test`);
+			for (const alias of aliases) insert.run(alias.domainId, `${alias.domainId}.staff.test`);
 		}
 		const prepare = f.database.prepare.bind(f.database);
 		t.mock.method(f.database, "prepare", (query) => {
@@ -326,3 +341,11 @@ for (const kind of ["dashboard", "api"]) {
 		assert.equal((await f.post(kind, { username: "solo", domainId: "two", useAllDomains: false }, token)).status, 201);
 	});
 }
+
+test("the database accepts only one primary admin", async (t) => {
+	const f = await fixture(t);
+	assert.throws(() => f.database.db.exec("INSERT INTO users (id, email, password_hash, name, role, is_primary_admin, created_at) VALUES ('second', 'second@staff.one.test', 'hash', 'Second', 'admin', 1, 1)"));
+	f.database.db.exec("UPDATE users SET is_primary_admin = 0 WHERE id = 'admin'");
+	f.database.db.exec("INSERT INTO users (id, email, password_hash, name, role, is_primary_admin, created_at) VALUES ('second', 'second@staff.one.test', 'hash', 'Second', 'admin', 1, 1)");
+	assert.throws(() => f.database.db.exec("UPDATE users SET is_primary_admin = 1 WHERE id = 'admin'"));
+});

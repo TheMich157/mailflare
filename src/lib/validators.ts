@@ -157,6 +157,7 @@ export const stepUpActionSchema = z.enum([
 	"routing.forward",
 	"webhook.change",
 	"app_password.create",
+	"admin.app_password",
 ]);
 
 export const appPasswordCreateSchema = z.object({
@@ -250,8 +251,6 @@ export const mailboxSchema = z.object({
 	localPart: z.string().min(1).max(64).regex(/^[a-zA-Z0-9._%+-]+$/),
 	displayName: z.string().optional(),
 	type: z.enum(["personal", "shared"]).optional(),
-	// Set by the company admin page. Ordinary mailbox creation leaves it off.
-	companyPolicy: z.boolean().default(false),
 });
 
 export const updateManagedAccountSchema = z.object({
@@ -326,12 +325,10 @@ export const createUserAccountSchema = z.object({
 	domainId: z.string().min(1),
 	password: z.string().min(8).max(128),
 	role: z.enum(["admin", "user"]).default("user"),
-	// Existing API/MCP clients retain the previous behavior when this is omitted.
-	useAllDomains: z.boolean().default(true),
+	// Omitted means scoped to the selected domain. The server still refuses
+	// `true` unless the account is an admin personal mailbox on an apex domain.
+	useAllDomains: z.boolean().default(false),
 	aliases: z.array(createMailboxAliasSchema).default([]),
-	// The company admin page sends this so Official Holders stay on the apex
-	// domain and department staff stay on a subdomain. Other clients omit it.
-	companyPolicy: z.boolean().default(false),
 });
 
 export const updateAccountSchema = z.object({

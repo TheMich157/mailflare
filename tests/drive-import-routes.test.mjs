@@ -52,7 +52,7 @@ async function fixture(t) {
 	const addItem = (id, ownerId, parentId, kind, name, extra = {}) => sql.prepare("INSERT INTO drive_items (id, owner_id, parent_id, kind, name, r2_key, size, content_type, upload_id, upload_part_size, upload_fingerprint, trashed_at, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
 		.run(id, ownerId, parentId, kind, name, kind === "file" ? `drive/${ownerId}/${id}` : null, extra.size ?? 0, "application/octet-stream", extra.uploadId ?? null, extra.uploadId ? 64 : null, extra.fingerprint ?? null, extra.trashedAt ?? null, extra.createdAt ?? clock++, clock++);
 	const call = (route, actor, body) => route.POST(new Request("https://mail.test/api/drive/import", {
-		method: "POST", headers: { Authorization: `Bearer ${sessions.get(actor)}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
+		method: "POST", headers: { Cookie: `ep_session=${sessions.get(actor)}`, Origin: "https://mail.test", "Content-Type": "application/json" }, body: JSON.stringify(body),
 	}));
 	return {
 		sql, counts, addItem,

@@ -5,9 +5,10 @@ import { users } from "@/db/schema";
 import { getEnv } from "@/lib/cloudflare";
 import { seedDemoData } from "@/lib/seed";
 import { demoCredentials } from "@/lib/seed-utils";
+import { isSeedAllowed } from "@/lib/seed-access";
 
 export async function POST(request: Request) {
-	if (process.env.NODE_ENV === "production") {
+	if (!isSeedAllowed()) {
 		return NextResponse.json({ error: "Not available in production" }, { status: 403 });
 	}
 	const env = getEnv();
