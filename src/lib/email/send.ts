@@ -504,6 +504,8 @@ export async function processOutboundQueue(
 /**
  * Sends a message whose last delivery failed. The provider is asked again first,
  * so an unverified domain fails here with the same error and the row stays failed.
+ * The job is claimed as `sending` before delivery. A queue retry of the original
+ * attempt only delivers a job that is still `queued`, so the two cannot both send.
  * A provider rejection is stored on the message and thrown, the same as the first attempt.
  */
 export async function retryFailedSend(env: CloudflareEnv, messageId: string): Promise<void> {
@@ -525,10 +527,9 @@ export async function retryFailedSend(env: CloudflareEnv, messageId: string): Pr
 	delivery.attachments = await loadMessageAttachmentContents(env, messageId);
 	const claimed = await db
 		.update(outboundJobs)
-		.set({ status: "queued", error: null, updatedAt: new Date() })
+		.set({ status: "sending", error: null, updatedAt: new Date() })
 		.where(and(eq(outboundJobs.id, job.id), eq(outboundJobs.status, "failed")))
 		.returning({ id: outboundJobs.id });
 	if (!claimed.length) throw new Error("This message cannot be retried");
-	await db.update(messages).set({ status: "queued" }).where(and(eq(messages.id, messageId), eq(messages.status, "failed")));
 	await deliverEmail(env, delivery);
 }

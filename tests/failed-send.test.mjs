@@ -111,8 +111,21 @@ test("a provider rejection is stored, rethrown, and a retry can deliver it", asy
 	assert.equal(failed.status, "failed");
 	assert.deepEqual(fixture.job(), { status: "failed", error: PROVIDER_ERROR });
 
-	fixture.env.EMAIL.send = async () => ({ messageId: "<retried@example.com>" });
+	let sends = 0;
+	fixture.env.EMAIL.send = async () => {
+		sends += 1;
+		assert.equal(fixture.job().status, "sending");
+		const row = fixture.env.DB.db.prepare("SELECT id, message_id FROM outbound_jobs").get();
+		await send.processOutboundQueue(fixture.env, {
+			kind: "email.scheduled",
+			jobId: row.id,
+			messageId: row.message_id,
+			scheduledAt: new Date().toISOString(),
+		});
+		return { messageId: "<retried@example.com>" };
+	};
 	await send.retryFailedSend(fixture.env, failed.id);
+	assert.equal(sends, 1);
 	assert.equal(fixture.message().status, "sent");
 	assert.equal(fixture.job().status, "sent");
 	assert.equal(fixture.job().error, null);
