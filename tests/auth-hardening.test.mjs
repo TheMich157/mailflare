@@ -7,7 +7,7 @@ const { app, newDatabase } = await loadApp("auth-hardening", `
 	export { listCompanyDirectory, updateDirectoryMeta } from "./src/lib/company/directory.ts";
 	export { isSeedAllowed } from "./src/lib/seed-access.ts";
 	export { turnstileRequired, verifyTurnstileToken, warnTurnstileConfiguration } from "./src/lib/auth/turnstile.ts";
-	export { resolveProxiedClientIp, trustReverseProxy } from "./src/lib/http/forwarded.ts";
+	export { resolveProxiedClientIp, trustReverseProxy, trustedProxyHops, clientIpFromForwarded } from "./src/lib/http/forwarded.ts";
 	export { POST as mintKey } from "./src/app/api/accounts/[id]/flectar-key/route.ts";
 	export { createSession } from "./src/lib/auth/session.ts";
 	export { createStepUpGrant } from "./src/lib/auth/webauthn/grants.ts";
@@ -66,19 +66,28 @@ test("Railway's proxy is trusted unless TRUST_PROXY explicitly turns it off", ()
 	const previous = {
 		TRUST_PROXY: process.env.TRUST_PROXY,
 		RAILWAY_ENVIRONMENT: process.env.RAILWAY_ENVIRONMENT,
+		RAILWAY_ENVIRONMENT_NAME: process.env.RAILWAY_ENVIRONMENT_NAME,
 		RAILWAY_PROJECT_ID: process.env.RAILWAY_PROJECT_ID,
+		RAILWAY_SERVICE_ID: process.env.RAILWAY_SERVICE_ID,
 	};
 	try {
 		delete process.env.TRUST_PROXY;
 		delete process.env.RAILWAY_ENVIRONMENT;
+		delete process.env.RAILWAY_ENVIRONMENT_NAME;
 		delete process.env.RAILWAY_PROJECT_ID;
+		delete process.env.RAILWAY_SERVICE_ID;
 		assert.equal(app.trustReverseProxy(undefined), false);
+		assert.equal(app.trustedProxyHops(undefined), 0);
 		process.env.RAILWAY_ENVIRONMENT = "production";
 		assert.equal(app.trustReverseProxy(undefined), true);
+		assert.equal(app.trustedProxyHops(undefined), 2, "Railway's edge is two hops from the app");
 		assert.equal(app.trustReverseProxy("0"), false);
+		assert.equal(app.trustedProxyHops("0"), 0);
 		assert.equal(app.trustReverseProxy("false"), false);
 		delete process.env.RAILWAY_ENVIRONMENT;
 		assert.equal(app.trustReverseProxy("1"), true);
+		assert.equal(app.trustedProxyHops("1"), 1);
+		assert.equal(app.trustedProxyHops("2"), 2);
 		const spoofed = {
 			trustProxy: true,
 			forwardedFor: "9.9.9.9, 203.0.113.8",
@@ -89,6 +98,11 @@ test("Railway's proxy is trusted unless TRUST_PROXY explicitly turns it off", ()
 		assert.equal(app.resolveProxiedClientIp({ ...spoofed, trustProxy: false }), "10.0.0.1");
 		assert.equal(app.resolveProxiedClientIp({ ...spoofed, forwardedFor: undefined }), "198.51.100.4");
 		assert.equal(app.resolveProxiedClientIp({ trustProxy: true, socketAddress: "10.0.0.1" }), "10.0.0.1");
+		assert.equal(app.clientIpFromForwarded({
+			forwardedFor: "203.0.113.5, 100.64.0.8",
+			socketAddress: "100.64.0.2",
+			trustedHops: 2,
+		}), "203.0.113.5");
 	} finally {
 		for (const [key, value] of Object.entries(previous)) {
 			if (value === undefined) delete process.env[key];

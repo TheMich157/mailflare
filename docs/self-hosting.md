@@ -19,11 +19,12 @@ container): the SQLite database, raw messages, attachments and backups.
 
 Behind a reverse proxy, set `APP_URL=https://mail.example.com` so links in
 password-reset mail and the JMAP session point at the public address, and
-forward WebSocket upgrades for `/api/realtime`. Also set `TRUST_PROXY=1`:
-without it every request appears to come from the proxy's address, so login
-rate limits are shared by all users. Leave it unset when the container is
-exposed directly. Passkeys also bind to this
-origin, so they need `APP_URL` (or a direct HTTPS connection) to work.
+forward WebSocket upgrades for `/api/realtime`. Also set `TRUST_PROXY` to the
+number of trusted hops (see the table below): without it every request
+appears to come from the proxy's address, so login rate limits are shared by
+all users. Leave it unset when the container is exposed directly. Passkeys
+also bind to this origin, so they need `APP_URL` (or a direct HTTPS connection)
+to work.
 
 ### Prebuilt image (no build)
 
@@ -146,7 +147,7 @@ and the DNS page shows what to set by hand.
 | `DATABASE_URL` | unset | Use PostgreSQL, MySQL or libSQL instead of the SQLite file in `DATA_DIR`; see [Databases](databases.md). Migrations are applied on start. |
 | `DATABASE_DRIVER` | inferred | Only to override the driver inferred from `DATABASE_URL` |
 | `APP_URL` | request origin | Public URL behind a proxy. Browser requests that change data must come from this origin. Required for password reset on the self-hosted server: reset links are never built from the `Host` header, so without it no reset email is sent. |
-| `TRUST_PROXY` | unset | Set to `1` when a reverse proxy terminates TLS in front of the container: its `X-Forwarded-For` client IP and `X-Forwarded-Proto` scheme are then trusted (without `APP_URL`, the same-origin check uses `Host` plus that scheme). Leave unset when exposed directly. |
+| `TRUST_PROXY` | unset | Hop count for the proxy in front of the process. `1` for one reverse proxy (nginx, Caddy, Traefik): the client is the rightmost `X-Forwarded-For` entry and `X-Forwarded-Proto` is believed. **On Railway set `TRUST_PROXY=2`.** Railway's edge sends `X-Forwarded-For: <client>, <edge>` and the socket is a third internal address; `1` selects the edge, so every visitor shares one login rate-limit bucket. `0` ignores forwarding headers (use this when the process is exposed directly). When the variable is unset, a process Railway started (`RAILWAY_ENVIRONMENT` or `RAILWAY_PROJECT_ID`) uses 2 hops; set `2` explicitly so the hop count does not depend on that detection. A value further left than the trusted hops is ignored, so a client cannot pick a new bucket by prepending an address. |
 | `SMTP_INBOUND_PORT` | `25` | Inbound SMTP; `0` disables |
 | `MAIL_HOSTNAME` | `mail.<domain>` | Host the MX record points at; SMTP banner |
 | `SMTP_MAX_SIZE` | 36 MiB | Largest raw inbound message; allows for encoding overhead on up to 25 MB of attachments. Oversized mail receives an SMTP rejection, which the sender's mail provider can report as a delivery failure. |
