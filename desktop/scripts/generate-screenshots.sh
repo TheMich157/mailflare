@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-fixture="$repo_dir/resources/screenshots/demo-data.json"
+fixture="$repo_dir/tests/fixtures/mail.json"
 ui="$repo_dir/ui/app.slint"
 output_dir="$repo_dir/resources/screenshots"
 temporary_dir="$(mktemp -d)"
@@ -32,7 +32,7 @@ slint-viewer --edition 1.19 --check "$ui"
 # The PDF preview is an SVG fixture, not a rendered PDF. Derive its dark
 # paper, ink, rules, and accent colors. Real PDF previews retain the
 # document's original colors.
-pdf_preview_light="$repo_dir/resources/screenshots/demo-pdf-preview.svg"
+pdf_preview_light="$repo_dir/tests/fixtures/demo-pdf-preview.svg"
 pdf_preview_dark="$temporary_dir/demo-pdf-preview-dark.svg"
 sed \
   -e 's/#FFFFFF/#202328/g' \

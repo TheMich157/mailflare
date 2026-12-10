@@ -65,24 +65,24 @@ slint-viewer --edition 1.19 --check "$ui"
 # The sender pictures, named after the domains the screenshot data looks up.
 senders="$temporary_dir/senders"
 mkdir -p "$senders"
-for svg in "$store_dir"/senders/*.svg; do
+for svg in "$repo_dir"/tests/fixtures/senders/*.svg; do
   resvg --width 128 --height 128 "$svg" "$senders/$(basename "$svg" .svg).png"
 done
 
 # The list screenshots open the first message; the reader's opens the
-# airline's check-in email, resources/store/store-email.html.
+# check-in email, tests/fixtures/store-email.html.
 data="$temporary_dir/store-data.json"
 message_data="$temporary_dir/store-message-data.json"
-jq --arg open "" -f "$store_dir/store-data.jq" "$repo_dir/resources/screenshots/demo-data.json" > "$data"
+jq --arg open "" -f "$store_dir/store-data.jq" "$repo_dir/tests/fixtures/mail.json" > "$data"
 jq --arg open hello@kite.example -f "$store_dir/store-data.jq" \
-  "$repo_dir/resources/screenshots/demo-data.json" > "$message_data"
+  "$repo_dir/tests/fixtures/mail.json" > "$message_data"
 # slint-viewer drops a whole list when one of its pictures is missing.
 missing="$(jq -r '[.selected_address, .emails[].address, .contacts[].email]
   | map(split("@") | last) | unique[]' "$data" "$message_data" | sort -u | while read -r domain; do
   [[ -f "$senders/$domain.png" ]] || printf '%s ' "$domain"
 done)"
 if [[ -n "$missing" ]]; then
-  echo "resources/store/senders has no picture for: $missing" >&2
+  echo "tests/fixtures/senders has no picture for: $missing" >&2
   exit 1
 fi
 
@@ -113,7 +113,7 @@ prepare() {
     --arg tab_strip default \
     --arg window_frame "" \
     --arg favicon_dir "$senders" \
-    --arg pdf_preview "$repo_dir/resources/screenshots/demo-pdf-preview.svg" \
+    --arg pdf_preview "$repo_dir/tests/fixtures/demo-pdf-preview.svg" \
     --argjson show_threads false \
     --argjson show_account_markers false \
     --argjson email "$email" \

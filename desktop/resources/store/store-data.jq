@@ -1,10 +1,9 @@
-# The demo data with an invented inbox and invented contacts, for the Google
-# Play listing: Play's listing rules don't allow other brands' names or logos
-# without permission. scripts/generate-store-assets.sh applies this to
-# resources/screenshots/demo-data.json before scripts/prepare-screenshot-data.jq.
-# Every address needs a picture in resources/store/senders, named after its
-# domain. Accounts keep the demo names here, because the screenshot data maps
-# them to account ids; store-view.jq renames them afterwards.
+# Store-listing projection. scripts/generate-store-assets.sh applies this to
+# tests/fixtures/mail.json before scripts/prepare-screenshot-data.jq.
+# Every address needs a picture in tests/fixtures/senders, named after its
+# domain. Account ids stay as they are in the fixture; store-view.jq renames
+# the visible account labels afterwards. The images this produces are not
+# committed and are not loaded by the application.
 #
 # The open message is the first row's, which the list screenshots show as
 # selected, or with $open set, the row from that address, for the reader's.

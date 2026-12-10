@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { heroMessages, sidebarItems } from "./utils";
+import { sidebarItems } from "./utils";
 import { Inbox, Mail, Search, ShieldCheck } from "@/components/icons";
 import { getServerTranslator } from "@/lib/i18n/server";
 import { getCurrentUser } from "@/lib/auth/cookies";
@@ -99,7 +99,7 @@ export default async function HomePage() {
               <aside className="hidden flex-col gap-1 bg-[#101828] px-3 py-5 text-white sm:flex">
                 <div className="mb-4 flex items-center gap-3 px-3">
                   <Inbox className="h-5 w-5" />
-                  <span className="font-semibold">{t("home.mockMail")}</span>
+                  <span className="font-semibold">{t("navigation.inbox")}</span>
                 </div>
                 <div className="mb-3 flex h-11 w-fit items-center gap-2 rounded-2xl bg-blue-600 px-4 text-sm font-semibold text-white">
                   <Mail className="h-4 w-4" />
@@ -145,78 +145,18 @@ export default async function HomePage() {
                   <div className="flex h-14 items-center justify-between border-b border-neutral-200 px-6">
                     <div className="flex items-center gap-3">
                       <h2 className="text-xl font-medium text-neutral-800">
-                        {t("home.mockPriority")}
+                        {t("navigation.inbox")}
                       </h2>
-                      <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-600">
-                        18
-                      </span>
                     </div>
-                    <span className="hidden text-sm font-medium text-neutral-500 md:inline">
-                      {t("home.mockUpdated")}
-                    </span>
                   </div>
-                  <div className="divide-y divide-neutral-100">
-                    {heroMessages.map((message) => (
-                      <div
-                        key={message.sender}
-                        className="grid min-h-14 grid-cols-[28px_minmax(112px,180px)_1fr_auto] items-center gap-3 px-5 text-sm hover:bg-[#f2f6fc]"
-                      >
-                        <message.icon className="h-4 w-4 text-neutral-300" />
-                        <span className="truncate font-semibold text-neutral-900">
-                          {message.sender}
-                        </span>
-                        <span className="truncate text-neutral-600">
-                          <span className="font-medium text-neutral-900">
-                            {t(message.subjectKey)}
-                          </span>
-                          <span className="hidden text-neutral-500 md:inline">
-                            {" "}
-                            - {t(message.previewKey)}
-                          </span>
-                        </span>
-                        <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
-                          {t(message.badgeKey)}
-                        </span>
-                      </div>
-                    ))}
+                  <div className="flex flex-1 items-center justify-center px-6 py-16 text-sm text-neutral-500">
+                    {t("folder.empty.inbox")}
                   </div>
                 </div>
               </div>
             </div>
           </div>
         </section>
-
-        {/* <section id="workflow" className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 pb-16 sm:px-6 lg:grid-cols-[1.1fr_0.9fr] lg:px-8">
-					<div id="api" className="rounded-[1.75rem] bg-white p-6 shadow-sm shadow-neutral-200/50">
-						<div className="mb-6 flex items-center justify-between gap-4">
-							<div>
-								<p className="text-sm font-semibold text-blue-700">Operational view</p>
-								<h2 className="mt-1 text-2xl font-semibold tracking-tight">From DNS to delivery in one place.</h2>
-							</div>
-							<Clock3 className="hidden h-6 w-6 text-neutral-400 sm:block" />
-						</div>
-						<div className="grid gap-4 sm:grid-cols-3">
-							{inboxStats.map((stat) => (
-								<div key={stat.label} className="border-t border-neutral-200 pt-4">
-									<p className="no-font-mono text-2xl font-semibold text-neutral-950">{stat.value}</p>
-									<p className="mt-1 text-sm text-neutral-500">{stat.label}</p>
-								</div>
-							))}
-						</div>
-					</div>
-
-					<div id="domains" className="rounded-[1.75rem] bg-white p-6 shadow-sm shadow-neutral-200/50">
-						<p className="text-sm font-semibold text-blue-700">Delivery signals</p>
-						<div className="mt-5 space-y-4">
-							{deliverySignals.map((signal) => (
-								<div key={signal} className="flex items-center gap-3 text-sm font-medium text-neutral-700">
-									<CheckCircle2 className="h-5 w-5 text-blue-600" />
-									<span>{signal}</span>
-								</div>
-							))}
-						</div>
-					</div>
-				</section> */}
       </main>
     </div>
     </HomeAuthProvider>

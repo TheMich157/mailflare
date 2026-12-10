@@ -2,7 +2,7 @@
 //!
 //! `scripts/generate-screenshots.sh` runs this ignored test with
 //! `FLECTAR_FRAMELESS_SCREENSHOTS` set to the output directory. The real
-//! application window loads the same prepared Cloudflare fixture as the normal
+//! application window loads the same prepared mail fixture as the normal
 //! screenshots and is rendered offscreen, so the images
 //! follow the shipping layout. The message body is rendered by the reader for
 //! each theme and window size. macOS keeps AppKit's native traffic lights,

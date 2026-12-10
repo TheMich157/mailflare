@@ -95,12 +95,6 @@ field. Each mailbox, folder and label keeps the order you chose for it, and
 search results stay newest first. A notification about new mail opens such a
 list at that message when it is far down, with **Show earlier mail** above it.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../resources/screenshots/desktop-thread-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="../resources/screenshots/desktop-thread-light.png">
-  <img src="../resources/screenshots/desktop-thread-light.png" alt="Flectar Mail conversation with incoming and replied messages">
-</picture>
-
 ## Tabs
 
 Keep several places open at once with browser-style tabs. Each tab remembers
@@ -127,12 +121,6 @@ tap × or swipe it aside to close it, and use **+** for a new tab. Select
 messages and choose **Open in new tabs** from the selection menu to open them
 in the background. If you'd rather work without tabs, turn off **Tabs** in
 Settings → General.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../resources/screenshots/desktop-tabs-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="../resources/screenshots/desktop-tabs-light.png">
-  <img src="../resources/screenshots/desktop-tabs-light.png" alt="Flectar Mail with tabs for several conversations, the calendar, contacts, and files">
-</picture>
 
 ## Conversation windows
 
@@ -613,12 +601,6 @@ You can also override an individual account's color and show the effective
 color along the left edge of every message. The markers make accounts easy to
 tell apart while working in the unified inbox; the example below uses purple
 for Work and orange for Support.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../resources/screenshots/desktop-profiles-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="../resources/screenshots/desktop-profiles-light.png">
-  <img src="../resources/screenshots/desktop-profiles-light.png" alt="Flectar Mail unified inbox with purple and orange profile color markers">
-</picture>
 
 ## Appearance
 
@@ -1453,12 +1435,6 @@ before it's stored on this device. Their folders exist only on this device, so
 snapshots include that mail, and removing a POP3 account or deleting all data
 offers to export it first as mbox files, one per folder, which other mail apps
 can import.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../resources/screenshots/desktop-storage-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="../resources/screenshots/desktop-storage-light.png">
-  <img src="../resources/screenshots/desktop-storage-light.png" alt="Flectar Mail Storage settings with local usage, mail on this device, database snapshot, and account backup controls">
-</picture>
 
 ## Network and proxies
 

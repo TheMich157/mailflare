@@ -631,7 +631,7 @@
     "selected": 3,
     "preview-open": true,
     "preview-is-image": true,
-    "preview-image": "resources/screenshots/demo-pdf-preview.svg",
+    "preview-image": "tests/fixtures/demo-pdf-preview.svg",
     "pdf-page": 0,
     "pdf-pages": 6,
     "rows": [

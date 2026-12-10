@@ -5037,12 +5037,11 @@ pub fn fixtures() -> Vec<EmailFixture> {
         selected_to: String,
     }
     let mut data: DemoData =
-        serde_json::from_str(include_str!("../resources/screenshots/demo-data.json"))
+        serde_json::from_str(include_str!("../tests/fixtures/mail.json"))
             .expect("valid shared screenshot fixture");
     for email in &mut data.emails {
         email.to.clone_from(&data.selected_to);
-        // Renderer tests need an HTML document; screenshots render the shared
-        // demo-email.html instead. Build test HTML from the same rows.
+        // Renderer tests need an HTML document. Build it from the fixture rows.
         email.html = markdown_to_html(&format!(
             "# {}\n\n{}\n\n[Open message](https://{}) · [Flectar Mail](https://flectar.com)",
             email.subject,
