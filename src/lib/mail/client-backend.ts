@@ -1,16 +1,18 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { domains, folders, mailboxAliases, mailboxes, messages } from "@/db/schema";
+import { folders, imapMessageUids, messages } from "@/db/schema";
 import { authenticateAppPassword } from "@/lib/auth/app-passwords";
+import { isUniqueConstraintError } from "@/lib/database-errors";
+import { storeMessageAttachments } from "@/lib/email/attachments";
 import { draftsVisibleTo, privateDraftForStatus } from "@/lib/email/draft-access";
 import { deleteMessageWithObjects } from "@/lib/email/message-cleanup";
 import { buildSnippet, parseRawMime } from "@/lib/email/parse";
 import { sendEmail } from "@/lib/email/send";
 import { newId } from "@/lib/ids";
-import { listAccessibleMailboxIds } from "@/lib/mailboxes/access";
+import { hasMailboxPermission, listAccessibleMailboxes } from "@/lib/mailboxes/access";
+import { getMailboxDomainAddresses } from "@/lib/mailboxes/domain-addresses";
+import type { MailboxPermission } from "@/lib/mailboxes/types";
 import type { MailClientAccount } from "./client-types";
-
-const UID_SPACE = 2147483646;
 
 function asDate(value: unknown): Date {
 	if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
@@ -27,45 +29,71 @@ function flagOn(value: unknown): boolean {
 	return value === true || value === 1;
 }
 
-function isOff(value: unknown): boolean {
-	return value === false || value === 0;
+async function mailboxPermissions(env: CloudflareEnv, account: MailClientAccount): Promise<Map<string, MailboxPermission>> {
+	const rows = await listAccessibleMailboxes(getDb(env), { id: account.userId, email: account.email, role: account.role });
+	const allowed = account.mailboxIds ? new Set(account.mailboxIds) : null;
+	const permissions = new Map<string, MailboxPermission>();
+	for (const row of rows) {
+		if (allowed && !allowed.has(row.id)) continue;
+		permissions.set(row.id, row.permission);
+	}
+	return permissions;
 }
 
-function uidFor(id: string, used: Set<number>): number {
-	let hash = 2166136261;
-	for (let index = 0; index < id.length; index += 1) {
-		hash ^= id.charCodeAt(index);
-		hash = Math.imul(hash, 16777619);
-	}
-	let uid = (hash >>> 0) % UID_SPACE + 1;
-	while (used.has(uid)) uid = uid === UID_SPACE ? 1 : uid + 1;
-	used.add(uid);
-	return uid;
+function canChangeMail(permission: MailboxPermission | undefined): boolean {
+	return permission === "full_access";
 }
 
 async function scopedMailboxIds(env: CloudflareEnv, account: MailClientAccount): Promise<string[]> {
-	const ids = await listAccessibleMailboxIds(getDb(env), { id: account.userId, email: account.email, role: account.role });
-	if (!account.mailboxIds) return ids;
-	const allowed = new Set(account.mailboxIds);
-	return ids.filter((id) => allowed.has(id));
+	return [...(await mailboxPermissions(env, account)).keys()];
 }
 
-type Box = { name: string; attributes: string[]; status: string; folderId: string | null };
+type Box = { name: string; attributes: string[]; status: string; folderId: string | null; mailboxId: string | null };
+
+function imapScope(userId: string, box: Box): string {
+	return box.folderId ? `${userId}:folder:${box.folderId}` : `${userId}:${box.status}`;
+}
+
+/** The next UID in this folder. A lost race retries; the unique key keeps two messages from sharing a number. */
+async function allocateImapUid(env: CloudflareEnv, scope: string, messageId: string): Promise<number> {
+	const db = getDb(env);
+	const id = `${scope}:${messageId}`;
+	for (let attempt = 0; attempt < 8; attempt += 1) {
+		const [existing] = await db
+			.select({ uid: imapMessageUids.uid })
+			.from(imapMessageUids)
+			.where(and(eq(imapMessageUids.scope, scope), eq(imapMessageUids.messageId, messageId)))
+			.limit(1);
+		if (existing) return Number(existing.uid);
+		const [maxRow] = await db
+			.select({ uid: sql<number | null>`max(${imapMessageUids.uid})` })
+			.from(imapMessageUids)
+			.where(eq(imapMessageUids.scope, scope));
+		const next = Number(maxRow?.uid ?? 0) + 1;
+		try {
+			await db.insert(imapMessageUids).values({ id, scope, messageId, uid: next });
+			return next;
+		} catch (error) {
+			if (!isUniqueConstraintError(error)) throw error;
+		}
+	}
+	throw new Error("Could not assign an IMAP UID");
+}
 
 async function listBoxes(env: CloudflareEnv, account: MailClientAccount): Promise<Box[]> {
 	const ids = await scopedMailboxIds(env, account);
 	const custom = ids.length
-		? await getDb(env).select({ id: folders.id, name: folders.name }).from(folders).where(inArray(folders.mailboxId, ids))
+		? await getDb(env).select({ id: folders.id, name: folders.name, mailboxId: folders.mailboxId }).from(folders).where(inArray(folders.mailboxId, ids))
 		: [];
 	const boxes: Box[] = [
-		{ name: "INBOX", attributes: ["\\Inbox", "\\HasNoChildren"], status: "received", folderId: null },
-		{ name: "Sent", attributes: ["\\Sent", "\\HasNoChildren"], status: "sent", folderId: null },
-		{ name: "Drafts", attributes: ["\\Drafts", "\\HasNoChildren"], status: "draft", folderId: null },
-		{ name: "Junk", attributes: ["\\Junk", "\\HasNoChildren"], status: "spam", folderId: null },
-		{ name: "Trash", attributes: ["\\Trash", "\\HasNoChildren"], status: "trash", folderId: null },
-		{ name: "Archive", attributes: ["\\Archive", "\\HasNoChildren"], status: "archived", folderId: null },
+		{ name: "INBOX", attributes: ["\\Inbox", "\\HasNoChildren"], status: "received", folderId: null, mailboxId: null },
+		{ name: "Sent", attributes: ["\\Sent", "\\HasNoChildren"], status: "sent", folderId: null, mailboxId: null },
+		{ name: "Drafts", attributes: ["\\Drafts", "\\HasNoChildren"], status: "draft", folderId: null, mailboxId: null },
+		{ name: "Junk", attributes: ["\\Junk", "\\HasNoChildren"], status: "spam", folderId: null, mailboxId: null },
+		{ name: "Trash", attributes: ["\\Trash", "\\HasNoChildren"], status: "trash", folderId: null, mailboxId: null },
+		{ name: "Archive", attributes: ["\\Archive", "\\HasNoChildren"], status: "archived", folderId: null, mailboxId: null },
 	];
-	for (const folder of custom) boxes.push({ name: folder.name, attributes: ["\\HasNoChildren"], status: "received", folderId: folder.id });
+	for (const folder of custom) boxes.push({ name: folder.name, attributes: ["\\HasNoChildren"], status: "received", folderId: folder.id, mailboxId: folder.mailboxId });
 	return boxes;
 }
 
@@ -110,25 +138,18 @@ export async function authenticateMailClient(
 	return { userId: auth.userId, email: auth.email, role: auth.user.role, mailboxIds: auth.mailboxIds };
 }
 
-/** The mailbox a submission may send as, or null when the address is not one of the account's. */
+/** The mailbox a submission may send as, or null when the address is not one this account may send from. */
 export async function mailboxIdForSender(env: CloudflareEnv, account: MailClientAccount, address: string): Promise<string | null> {
-	const ids = await scopedMailboxIds(env, account);
-	if (!ids.length) return null;
+	const permissions = await mailboxPermissions(env, account);
 	const wanted = address.trim().toLowerCase();
 	const db = getDb(env);
-	const rows = await db
-		.select({ id: mailboxes.id, localPart: mailboxes.localPart, hostname: domains.hostname, disabled: mailboxes.disabled })
-		.from(mailboxes)
-		.innerJoin(domains, eq(mailboxes.domainId, domains.id))
-		.where(inArray(mailboxes.id, ids));
-	const direct = rows.find((row) => !flagOn(row.disabled) && `${row.localPart}@${row.hostname}`.toLowerCase() === wanted);
-	if (direct) return direct.id;
-	const aliases = await db
-		.select({ mailboxId: mailboxAliases.mailboxId, localPart: mailboxAliases.localPart, hostname: domains.hostname, enabled: mailboxAliases.enabled })
-		.from(mailboxAliases)
-		.innerJoin(domains, eq(mailboxAliases.domainId, domains.id))
-		.where(inArray(mailboxAliases.mailboxId, ids));
-	return aliases.find((row) => !isOff(row.enabled) && `${row.localPart}@${row.hostname}`.toLowerCase() === wanted)?.mailboxId ?? null;
+	const rows = await listAccessibleMailboxes(db, { id: account.userId, email: account.email, role: account.role });
+	for (const row of rows) {
+		if (!permissions.has(row.id) || !hasMailboxPermission(row.permission, "send_on_behalf")) continue;
+		const addresses = await getMailboxDomainAddresses(db, row);
+		if (addresses.includes(wanted)) return row.id;
+	}
+	return null;
 }
 
 export function createImapBackend(env: CloudflareEnv) {
@@ -139,16 +160,22 @@ export function createImapBackend(env: CloudflareEnv) {
 		},
 		async open(account, mailbox) {
 			const box = findBox(await listBoxes(env, account), mailbox);
-			const ids = await scopedMailboxIds(env, account);
+			const permissions = await mailboxPermissions(env, account);
+			const ids = [...permissions.keys()];
 			if (!box) return null;
-			if (!ids.length) return { uidValidity: 1, uidNext: 1, messages: [] };
+			const writable = box.mailboxId ? canChangeMail(permissions.get(box.mailboxId)) : ids.some((id) => canChangeMail(permissions.get(id)));
+			if (!ids.length) return { uidValidity: 1, uidNext: 1, writable, messages: [] };
 			const db = getDb(env);
-			const filters = [inArray(messages.mailboxId, ids), eq(messages.status, box.status), draftsVisibleTo(account.userId)];
-			if (box.name === "INBOX") filters.push(isNull(messages.folderId));
+			const filters = [inArray(messages.mailboxId, ids), draftsVisibleTo(account.userId)];
 			if (box.folderId) filters.push(eq(messages.folderId, box.folderId));
+			else {
+				filters.push(eq(messages.status, box.status));
+				filters.push(isNull(messages.folderId));
+			}
 			const rows = await db
 				.select({
 					id: messages.id,
+					mailboxId: messages.mailboxId,
 					fromAddr: messages.fromAddr,
 					toAddr: messages.toAddr,
 					ccAddr: messages.ccAddr,
@@ -165,56 +192,79 @@ export function createImapBackend(env: CloudflareEnv) {
 				.from(messages)
 				.where(and(...filters))
 				.orderBy(asc(messages.createdAt), asc(messages.id));
-			const used = new Set<number>();
-			const loaded = rows.map((row) => ({
-				uid: uidFor(row.id, used),
-				id: row.id,
-				flags: [flagOn(row.read) ? "\\Seen" : "", flagOn(row.starred) ? "\\Flagged" : ""].filter(Boolean),
-				date: asDate(row.createdAt),
-				subject: row.subject,
-				from: row.fromAddr,
-				to: row.toAddr,
-				cc: row.ccAddr,
-				messageId: row.providerMessageId,
-				inReplyTo: row.inReplyTo,
-				raw: () => messageBytes(env, row),
-			}));
+			const scope = imapScope(account.userId, box);
+			const loaded: Array<{
+				uid: number;
+				id: string;
+				writable: boolean;
+				flags: string[];
+				date: Date;
+				subject: string | null;
+				from: string | null;
+				to: string | null;
+				cc: string | null;
+				text: string | null;
+				messageId: string | null;
+				inReplyTo: string | null;
+				raw: () => Promise<Uint8Array>;
+			}> = [];
+			for (const row of rows) {
+				loaded.push({
+					uid: await allocateImapUid(env, scope, row.id),
+					id: row.id,
+					writable: canChangeMail(row.mailboxId ? permissions.get(row.mailboxId) : undefined),
+					flags: [flagOn(row.read) ? "\\Seen" : "", flagOn(row.starred) ? "\\Flagged" : ""].filter(Boolean),
+					date: asDate(row.createdAt),
+					subject: row.subject,
+					from: row.fromAddr,
+					to: row.toAddr,
+					cc: row.ccAddr,
+					text: row.textBody,
+					messageId: row.providerMessageId,
+					inReplyTo: row.inReplyTo,
+					raw: () => messageBytes(env, row),
+				});
+			}
+			loaded.sort((left, right) => left.uid - right.uid);
 			const uidNext = loaded.reduce((max, message) => Math.max(max, message.uid), 0) + 1;
-			return { uidValidity: 1, uidNext, messages: loaded };
+			return { uidValidity: 1, uidNext, writable, messages: loaded };
 		},
 		async storeFlags(account, id, flags) {
-			const ids = await scopedMailboxIds(env, account);
-			if (!ids.length) return;
-			await getDb(env)
+			const permissions = await mailboxPermissions(env, account);
+			const ids = [...permissions.keys()].filter((mailboxId) => canChangeMail(permissions.get(mailboxId)));
+			if (!ids.length) return false;
+			const updated = await getDb(env)
 				.update(messages)
 				.set({ read: flags.seen, starred: flags.flagged })
-				.where(and(eq(messages.id, id), inArray(messages.mailboxId, ids), draftsVisibleTo(account.userId)));
+				.where(and(eq(messages.id, id), inArray(messages.mailboxId, ids), draftsVisibleTo(account.userId)))
+				.returning({ id: messages.id });
+			return updated.length > 0;
 		},
 		async expunge(account, mailbox, messageIds) {
-			const ids = await scopedMailboxIds(env, account);
-			if (!ids.length || !messageIds.length) return;
+			const permissions = await mailboxPermissions(env, account);
+			const ids = [...permissions.keys()].filter((mailboxId) => canChangeMail(permissions.get(mailboxId)));
+			if (!ids.length || !messageIds.length) return [];
 			const db = getDb(env);
 			const rows = await db
 				.select({ id: messages.id, status: messages.status, rawR2Key: messages.rawR2Key })
 				.from(messages)
 				.where(and(inArray(messages.id, messageIds), inArray(messages.mailboxId, ids), draftsVisibleTo(account.userId)));
+			const removed: string[] = [];
 			for (const row of rows) {
 				if (mailbox.toLowerCase() === "trash" || row.status === "trash") await deleteMessageWithObjects(env, db, row.id, row.rawR2Key);
-				else await db.update(messages).set({ status: "trash", ...privateDraftForStatus("trash") }).where(eq(messages.id, row.id));
+				else await db.update(messages).set({ status: "trash", folderId: null, ...privateDraftForStatus("trash") }).where(eq(messages.id, row.id));
+				removed.push(row.id);
 			}
+			return removed;
 		},
 		async append(account, mailbox, raw, flags) {
 			const box = findBox(await listBoxes(env, account), mailbox);
-			const ids = await scopedMailboxIds(env, account);
-			if (!box || !ids.length) return null;
+			const permissions = await mailboxPermissions(env, account);
+			if (!box) return null;
 			const db = getDb(env);
-			const owned = await db
-				.select({ id: mailboxes.id, localPart: mailboxes.localPart, hostname: domains.hostname })
-				.from(mailboxes)
-				.innerJoin(domains, eq(mailboxes.domainId, domains.id))
-				.where(inArray(mailboxes.id, ids));
-			const mailboxId = owned.find((row) => `${row.localPart}@${row.hostname}`.toLowerCase() === account.email.toLowerCase())?.id ?? owned[0]?.id;
-			if (!mailboxId) return null;
+			const rows = await listAccessibleMailboxes(db, { id: account.userId, email: account.email, role: account.role });
+			const targetId = box.mailboxId ?? rows.find((row) => permissions.has(row.id) && `${row.localPart}@${row.hostname}`.toLowerCase() === account.email.toLowerCase())?.id;
+			if (!targetId || !canChangeMail(permissions.get(targetId))) return null;
 			let parsed: Awaited<ReturnType<typeof parseRawMime>> | null = null;
 			try {
 				parsed = await parseRawMime(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer);
@@ -222,10 +272,6 @@ export function createImapBackend(env: CloudflareEnv) {
 				parsed = null;
 			}
 			const id = newId();
-			const present = await db.select({ id: messages.id }).from(messages).where(and(inArray(messages.mailboxId, ids), eq(messages.status, box.status)));
-			const used = new Set<number>();
-			for (const row of present) uidFor(row.id, used);
-			const uid = uidFor(id, used);
 			const key = `imap/${id}.eml`;
 			await env.BUCKET.put(key, raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer);
 			const fromAddr = parsed?.fromAddr || account.email;
@@ -234,7 +280,7 @@ export function createImapBackend(env: CloudflareEnv) {
 				await db.insert(messages).values({
 					id,
 					userId: account.userId,
-					mailboxId,
+					mailboxId: targetId,
 					direction: box.status === "sent" ? "outbound" : "inbound",
 					status: box.status,
 					folderId: box.folderId,
@@ -254,11 +300,13 @@ export function createImapBackend(env: CloudflareEnv) {
 					senderAddress: bare.length <= 191 ? bare : null,
 					createdAt: parsed?.date ?? new Date(),
 				});
+				if (parsed?.attachments.length) await storeMessageAttachments(env, id, parsed.attachments, { validate: false });
 			} catch (error) {
+				await db.delete(messages).where(eq(messages.id, id)).catch(() => undefined);
 				await env.BUCKET.delete(key).catch(() => undefined);
 				throw error;
 			}
-			return uid;
+			return allocateImapUid(env, imapScope(account.userId, box), id);
 		},
 	};
 }

@@ -601,6 +601,28 @@ export const messageAttachments = sqliteTable(
 	(t) => [index("message_attachments_message_idx").on(t.messageId)],
 );
 
+/**
+ * IMAP UIDs are per viewer and per folder, and they only ever rise. A hash of
+ * the message id is not a UID: a later message can sort below UIDNEXT, so the
+ * client never fetches it. Rows stay when a message moves, so a number is not
+ * reused in the folder it left.
+ */
+export const imapMessageUids = sqliteTable(
+	"imap_message_uids",
+	{
+		id: text("id").primaryKey(),
+		scope: text("scope").notNull(),
+		messageId: text("message_id")
+			.notNull()
+			.references(() => messages.id, { onDelete: "cascade" }),
+		uid: integer("uid").notNull(),
+	},
+	(t) => [
+		uniqueIndex("imap_message_uids_scope_message_idx").on(t.scope, t.messageId),
+		uniqueIndex("imap_message_uids_scope_uid_idx").on(t.scope, t.uid),
+	],
+);
+
 export const sharedAttachmentLinks = sqliteTable("shared_attachment_links", {
 	id: text("id").primaryKey(),
 	attachmentId: text("attachment_id").notNull().references(() => messageAttachments.id, { onDelete: "cascade" }).unique(),
