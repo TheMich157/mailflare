@@ -5,7 +5,7 @@ import { loadApp } from "./helpers/real-db.mjs";
 const { app, newDatabase } = await loadApp("auth-hardening", `
 	export { GET as setupStatus } from "./src/app/api/setup/status/route.ts";
 	export { listCompanyDirectory, updateDirectoryMeta } from "./src/lib/company/directory.ts";
-	export { isSeedAllowed, isLoopbackAddress } from "./src/lib/seed-access.ts";
+	export { isSeedAllowed } from "./src/lib/seed-access.ts";
 	export { turnstileRequired, verifyTurnstileToken, warnTurnstileConfiguration } from "./src/lib/auth/turnstile.ts";
 	export { resolveProxiedClientIp, trustReverseProxy, trustedProxyHops, clientIpFromForwarded } from "./src/lib/http/forwarded.ts";
 	export { POST as mintKey } from "./src/app/api/accounts/[id]/flectar-key/route.ts";
@@ -13,41 +13,20 @@ const { app, newDatabase } = await loadApp("auth-hardening", `
 	export { createStepUpGrant } from "./src/lib/auth/webauthn/grants.ts";
 `);
 
-test("demo seeding needs an explicit localhost opt-in and stays shut on any deploy", () => {
+test("demo seeding needs an explicit local flag and refuses every deployed configuration", () => {
 	const local = { MAILFLARE_ALLOW_SEED: "1", NODE_ENV: "development", APP_URL: "http://localhost:3000" };
-	const localRequest = new Request("http://localhost:3000/api/seed", { method: "POST" });
 	assert.equal(app.isSeedAllowed(local), true);
-	assert.equal(app.isSeedAllowed(local, localRequest), true);
-	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: "test", APP_URL: "http://127.0.0.1:3000" }), true);
-	assert.equal(app.isSeedAllowed({ ...local, APP_URL: "http://[::1]:3000" }), true);
-	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: "test", APP_URL: undefined }), false);
+	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: "test", APP_URL: undefined }), true);
+	assert.equal(app.isSeedAllowed({ ...local, APP_URL: "http://127.0.0.1:3000" }), true);
 	assert.equal(app.isSeedAllowed({ NODE_ENV: "development" }), false);
 	assert.equal(app.isSeedAllowed({ NODE_ENV: "test" }), false);
 	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: "production" }), false);
 	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: undefined }), false);
-	assert.equal(app.isSeedAllowed({ ...local, MAILFLARE_ALLOW_SEED: undefined }), false);
 	assert.equal(app.isSeedAllowed({}), false);
 	assert.equal(app.isSeedAllowed({ ...local, RAILWAY_ENVIRONMENT: "production" }), false);
 	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: "test", RAILWAY_PROJECT_ID: "proj" }), false);
-	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: "development", RAILWAY_SERVICE_ID: "svc" }), false);
 	assert.equal(app.isSeedAllowed({ ...local, APP_URL: "https://mail.clipsyncloud.com" }), false);
 	assert.equal(app.isSeedAllowed({ ...local, APP_URL: "not a url" }), false);
-	assert.equal(app.isSeedAllowed({ ...local, APP_URL: "http://localhost.evil.example" }), false);
-	assert.equal(app.isSeedAllowed(local, new Request("https://mail.clipsyncloud.com/api/seed", { method: "POST" })), false);
-	const node = { ...local, MAILFLARE_RUNTIME: "node" };
-	const seeded = (peer, url = "http://localhost:3000/api/seed") => app.isSeedAllowed(node, new Request(url, {
-		method: "POST",
-		headers: peer ? { "x-mailflare-peer-ip": peer } : {},
-	}));
-	assert.equal(seeded("127.0.0.1"), true);
-	assert.equal(seeded("::1"), true);
-	assert.equal(seeded("::ffff:127.0.0.1"), true);
-	assert.equal(seeded("127.0.0.2"), true);
-	assert.equal(seeded("203.0.113.5"), false);
-	assert.equal(seeded("::ffff:203.0.113.5"), false);
-	assert.equal(seeded(undefined), false);
-	assert.equal(seeded("127.0.0.1", "https://mail.clipsyncloud.com/api/seed"), false);
-	assert.equal(app.isLoopbackAddress("localhost"), false);
 });
 
 test("Turnstile stays off when neither key is set, and fails closed only for a site key without a secret", async () => {

@@ -112,12 +112,7 @@ async function main() {
 		delete request.headers["x-forwarded-for"];
 		delete request.headers["x-real-ip"];
 		delete request.headers["x-mailflare-client-ip"];
-		delete request.headers["x-mailflare-peer-ip"];
 		if (clientIp) request.headers["x-mailflare-client-ip"] = clientIp;
-		// Seed checks this, not the forwarded client: a caller can set Host
-		// and X-Forwarded-For, but not the socket address.
-		const peer = request.socket.remoteAddress;
-		if (peer) request.headers["x-mailflare-peer-ip"] = peer;
 		// Keep only the hop this proxy appended. A client can prepend its own
 		// scheme or host, and several checks used to read that first entry.
 		const proto = trustProxy ? forwardedHop(request.headers["x-forwarded-proto"])?.toLowerCase() : undefined;
