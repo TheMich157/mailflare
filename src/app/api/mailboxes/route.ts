@@ -11,7 +11,7 @@ import { tracksAccountIdentity } from "@/lib/profile/identity-utils";
 import { mailboxSchema } from "@/lib/validators";
 import { ensureMailboxDomainRouting, getMailboxDomainAddresses } from "@/lib/mailboxes/domain-addresses";
 import { normalizeRecipientLocalPart } from "@/lib/email/recipient-address";
-import { canUseAllDomainsPolicy, getApexPolicyError } from "@/lib/company/domain-policy";
+import { getApexPolicyError, initialUseAllDomains } from "@/lib/company/domain-policy";
 import { ensurePersonalMailbox } from "./utils";
 
 export async function GET(request: Request) {
@@ -102,13 +102,12 @@ export async function POST(request: Request) {
 	}
 
 	const id = newId("mbx");
-	const useAllDomains = parsed.data.companyPolicy
-		? canUseAllDomainsPolicy({
-			isOfficialHolder: ownerRole === "admin",
-			mailboxType,
-			primaryHostname: domain.hostname,
-		})
-		: true;
+	const useAllDomains = initialUseAllDomains({
+		companyPolicy: parsed.data.companyPolicy,
+		isOfficialHolder: ownerRole === "admin",
+		mailboxType,
+		hostname: domain.hostname,
+	});
 	await db.insert(mailboxes).values({
 		id,
 		userId: ownerUserId,

@@ -9,7 +9,7 @@ import { newId } from "@/lib/ids";
 import { mailboxSchema } from "@/lib/validators";
 import { ensureMailboxDomainRouting } from "@/lib/mailboxes/domain-addresses";
 import { normalizeRecipientLocalPart } from "@/lib/email/recipient-address";
-import { canUseAllDomainsPolicy, getApexPolicyError } from "@/lib/company/domain-policy";
+import { getApexPolicyError, initialUseAllDomains } from "@/lib/company/domain-policy";
 
 export async function GET(request: Request) {
 	const env = getEnv();
@@ -62,13 +62,12 @@ export async function POST(request: Request) {
 	if (domainMailboxes.some((row) => normalizeRecipientLocalPart(row.localPart) === normalized)) return NextResponse.json({ error: "Mailbox already exists" }, { status: 409 });
 	if (domainAliases.some((row) => normalizeRecipientLocalPart(row.localPart) === normalized)) return NextResponse.json({ error: "An alias already uses this address" }, { status: 409 });
 	const id = newId("mbx");
-	const useAllDomains = parsed.data.companyPolicy
-		? canUseAllDomainsPolicy({
-			isOfficialHolder: ownerRole === "admin",
-			mailboxType,
-			primaryHostname: domain.hostname,
-		})
-		: true;
+	const useAllDomains = initialUseAllDomains({
+		companyPolicy: parsed.data.companyPolicy,
+		isOfficialHolder: ownerRole === "admin",
+		mailboxType,
+		hostname: domain.hostname,
+	});
 	await db.insert(mailboxes).values({ id, userId: ownerUserId, domainId: domain.id, localPart, displayName: parsed.data.displayName, type: mailboxType, useAllDomains });
 	try {
 		await ensureMailboxDomainRouting(env, db, { id, domainId: domain.id, localPart, useAllDomains });

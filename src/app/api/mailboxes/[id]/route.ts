@@ -12,7 +12,7 @@ import { updateMailboxSchema } from "@/lib/validators";
 import type { MailboxRouteParams } from "./types";
 import { getMailboxUpdateValues, selectMailboxById } from "./utils";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
-import { canUseAllDomainsPolicy } from "@/lib/company/domain-policy";
+import { isApexHostname } from "@/lib/company/domain-policy";
 
 export async function GET(request: Request, { params }: MailboxRouteParams) {
 	const { id } = await params;
@@ -78,11 +78,7 @@ export async function PATCH(request: Request, { params }: MailboxRouteParams) {
 		delete updateValues.displayName;
 	}
 	if (parsed.data.useAllDomains === true) {
-		if (existing.type === "shared" && !canUseAllDomainsPolicy({
-			isOfficialHolder: existing.ownerRole === "admin",
-			mailboxType: "shared",
-			primaryHostname: existing.hostname,
-		})) {
+		if (existing.type === "shared" || !isApexHostname(existing.hostname)) {
 			return NextResponse.json(
 				{ error: "Only Official Holders (Admins) on the apex domain can enable 'Use all domains'." },
 				{ status: 403 },

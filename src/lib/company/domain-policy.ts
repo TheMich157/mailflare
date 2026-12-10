@@ -50,6 +50,28 @@ export function canUseAllDomainsPolicy(input: {
 }
 
 /**
+ * Whether a newly created mailbox may claim the same local part on the
+ * admin's other domains. Shared inboxes and department subdomains stay on
+ * the domain they were created for, including when the mailboxes dialog
+ * omits `companyPolicy`. A personal mailbox on an apex domain keeps the
+ * historical default unless the company admin page asked for the policy.
+ */
+export function initialUseAllDomains(input: {
+	companyPolicy: boolean;
+	isOfficialHolder: boolean;
+	mailboxType?: "personal" | "shared";
+	hostname: string;
+}): boolean {
+	if (input.mailboxType === "shared" || !isApexHostname(input.hostname)) return false;
+	if (!input.companyPolicy) return true;
+	return canUseAllDomainsPolicy({
+		isOfficialHolder: input.isOfficialHolder,
+		mailboxType: input.mailboxType,
+		primaryHostname: input.hostname,
+	});
+}
+
+/**
  * Enforces the company domain policy:
  * - Only Official Holders (role === "admin", personal accounts/mailboxes) may use the apex domain (`name@clipsyncloud.com`).
  * - Regular staff profiles and shared/department inboxes must use a department subdomain (`mail@hr.clipsyncloud.com`, `alex@support.clipsyncloud.com`, etc.).
