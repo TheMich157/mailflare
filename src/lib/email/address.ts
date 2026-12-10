@@ -2,15 +2,22 @@ import type { Address, Mailbox } from "postal-mime";
 import type { EmailAddressParts } from "@/lib/email/address-types";
 import { parseAddress } from "@/lib/utils";
 
+/** C0, DEL, C1 and bidi/format characters. A CR or LF in a name splits the header. */
+const HEADER_CONTROL = /[\p{Cc}\p{Cf}]/u;
+
+export function containsControlCharacter(value: string): boolean {
+	return HEADER_CONTROL.test(value);
+}
+
 function quoteDisplayName(name: string): string {
 	return `"${name.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
 export function formatEmailAddress(address: string, name?: string | null): string {
-	const normalizedAddress = address.trim();
+	const normalizedAddress = address.replace(/[\p{Cc}\p{Cf}]/gu, "").trim();
 	const normalizedName = name?.trim();
 
-	if (!normalizedName) return normalizedAddress;
+	if (!normalizedName || containsControlCharacter(normalizedName)) return normalizedAddress;
 	return `${quoteDisplayName(normalizedName)} <${normalizedAddress}>`;
 }
 

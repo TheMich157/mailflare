@@ -133,13 +133,12 @@ Body`);
 	assert.equal(provider.readSesAuthentication(otherProvider, "no-reply@example.com"), null);
 });
 
-test("the existing SES trace keeps the same verdicts and sender IP", () => {
+test("raw SES headers are not treated as a provider verdict", () => {
 	const trace = provider.readSesTrace(raw(`${sesHeaders}
 From: no-reply@example.com
 
 Body`));
-	assert.deepEqual(trace.verdicts, { spf: "PASS", dkim: "PASS", dmarc: "PASS", spam: "PASS", virus: "PASS" });
-	assert.equal(trace.senderIp, "203.0.113.5");
+	assert.deepEqual(trace, {});
 });
 
 test("DMARC-passing mail across sibling subdomains does not raise a sender warning", () => {

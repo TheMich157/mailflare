@@ -56,7 +56,7 @@ import { extractCloudAttachments } from "./cloud-attachment-utils";
 import { EmailHtmlRenderer } from "@/components/messages/email-html-renderer";
 import { getEmailAddress } from "@/lib/email/address";
 import { useRemoteContent } from "@/components/messages/use-remote-content";
-import { isTrustedCompanyMessage } from "@/components/messages/use-remote-content-utils";
+import { isTrustedCompanyMessage, trustedDmarcPassed } from "@/components/messages/use-remote-content-utils";
 import clsx from "clsx";
 import { useAssistantOpen } from "@/components/agent/assistant-open-state";
 import { useMessageContentScroll } from "./use-message-content-scroll";
@@ -256,10 +256,9 @@ function MessageDetailContent({ messageId }: { messageId: string }) {
   const autoAllowRemote =
     remote.autoAllow ||
     isTrustedCompanyMessage({
-      sender: message ? getEmailAddress(message.fromAddr) : undefined,
-      ownAddresses,
       outbound: message?.direction === "outbound",
       spam: message?.status === "spam",
+      dmarcPassed: trustedDmarcPassed(message?.spamSignals),
     });
   const canUnsubscribe = message?.direction === "inbound" && message.status !== "spam" && !!message.hasUnsubscribe;
   const bodyDisplay = useMemo(

@@ -13,6 +13,7 @@ await build({
 		contents: `
 			export * from "./src/lib/agent/auto-send-utils.ts";
 			export * from "./src/lib/agent/auto-send-layout.ts";
+			export { selectAutoReplyRecipient } from "./src/lib/agent/reply-utils.ts";
 			export { PROVIDER_BASE_URLS } from "./src/lib/agent/provider-constants.ts";
 		`,
 		resolveDir: root,
@@ -181,6 +182,25 @@ test("invented links and addresses are not sent", () => {
 	const clean = auto.finalizeAutoReply("Open Settings, then Watch Folder, and choose your Medal directory.", KNOWLEDGE);
 	assert.equal(clean.action, "send");
 	assert.doesNotMatch(clean.reply, /https?:\/\//);
+});
+
+test("a reply that copies the knowledge base is not sent", () => {
+	const echoed = auto.finalizeAutoReply(KNOWLEDGE, KNOWLEDGE);
+	assert.equal(echoed.action, "escalate");
+	assert.equal(echoed.reason, "knowledge-echo");
+	const oneFact = auto.finalizeAutoReply("The default Medal folder is C:\\Users\\<name>\\Videos\\Medal.", KNOWLEDGE);
+	assert.equal(oneFact.action, "send");
+});
+
+test("an automatic reply uses From unless Reply-To is the same domain and DMARC passed", () => {
+	const from = "person@customer.test";
+	const same = "billing@customer.test";
+	const other = "attacker@evil.test";
+	assert.equal(auto.selectAutoReplyRecipient({ from, replyTo: other, dmarcPassed: true }), from);
+	assert.equal(auto.selectAutoReplyRecipient({ from, replyTo: same, dmarcPassed: false }), from);
+	assert.equal(auto.selectAutoReplyRecipient({ from, replyTo: same, dmarcPassed: true }), same);
+	assert.equal(auto.selectAutoReplyRecipient({ from, replyTo: "person@mail.customer.test", dmarcPassed: true }), "person@mail.customer.test");
+	assert.equal(auto.selectAutoReplyRecipient({ from, replyTo: null, dmarcPassed: true }), from);
 });
 
 test("the classifier prompt treats the email as data and cannot add recipients or files", () => {

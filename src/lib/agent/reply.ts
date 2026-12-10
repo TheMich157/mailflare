@@ -1,22 +1,28 @@
-import PostalMime from "postal-mime";
 import { getDb } from "@/db";
 import { getEmailAddressList, normalizeEmailAddress } from "@/lib/email/address";
+import { readAuthenticationResultsHeader } from "@/lib/email/provider-trace";
+import { readTrustedDmarcResult } from "@/lib/spam/analyzers/authentication";
 import { getMailboxDomainAddresses } from "@/lib/mailboxes/domain-addresses";
 import { getMailboxAccessLevel } from "@/lib/mailboxes/access";
+import { dmarcSignal, selectAutoReplyRecipient } from "./reply-utils";
 import type { AgentToolContext } from "./types";
 import type { messages } from "@/db/schema";
 
 export async function getReplyRecipients(context: AgentToolContext, source: typeof messages.$inferSelect, replyAll: boolean) {
-	let recipient = getEmailAddressList(source.replyTo).at(0) ?? normalizeEmailAddress(source.fromAddr);
-	// Messages stored before the reply_to column existed only carry it in the raw MIME.
-	if (!source.replyTo && source.rawR2Key) {
+	const from = normalizeEmailAddress(source.fromAddr);
+	const replyTo = getEmailAddressList(source.replyTo).at(0) ?? "";
+	let dmarc = dmarcSignal(source.spamSignals);
+	// A stored pass or fail is the intake verdict. Only when analysis never ran do we read
+	// Cloudflare's Authentication-Results from the raw message. A Reply-To header in that
+	// message is not a recipient.
+	if (dmarc === "unknown" && replyTo && source.rawR2Key) {
 		const object = await context.env.BUCKET.get(source.rawR2Key);
 		if (object) {
-			const parsed = await PostalMime.parse(await object.arrayBuffer());
-			const replyTo = parsed.replyTo?.flatMap((item) => "address" in item && item.address ? [item.address] : []).at(0);
-			if (replyTo) recipient = replyTo.toLowerCase();
+			const result = readTrustedDmarcResult(readAuthenticationResultsHeader(await object.arrayBuffer()));
+			if (result) dmarc = result;
 		}
 	}
+	const recipient = selectAutoReplyRecipient({ from, replyTo, dmarcPassed: dmarc === "pass" });
 	if (!recipient.includes("@")) throw new Error("Source has no reply address");
 	const access = await getMailboxAccessLevel(getDb(context.env), context.user, context.mailboxId);
 	if (!access) throw new Error("Mailbox not found");

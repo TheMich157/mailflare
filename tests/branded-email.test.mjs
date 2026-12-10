@@ -89,6 +89,14 @@ test("plain text escapes HTML and drops unsafe markup from an HTML body", () => 
 	assert.match(dirty.html, /href="https:\/\/clipsyncloud\.com\/ok"/);
 	assert.match(dirty.html, /src="https:\/\/clipsyncloud\.com\/assets\/icon\.png"/);
 	assert.match(dirty.html, />Hi</);
+
+	const slashed = composeBrandedMessage({
+		html: `<p>Hi</p><img/src=x onerror=alert(1)><a/href="javascript:alert(1)">click</a>`,
+		brand: DEFAULT_EMAIL_BRAND,
+	});
+	assert.doesNotMatch(slashed.html, /onerror|javascript:|<img\/src|<a\/href/i);
+	assert.match(slashed.html, />Hi</);
+	assert.match(slashed.html, />click</);
 });
 
 test("a reply keeps quoted history below the card and does not wrap a branded message twice", () => {
