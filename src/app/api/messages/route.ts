@@ -23,6 +23,7 @@ import { isMissingTableError } from "@/lib/database-errors";
 import { parseLimit, parseOffset } from "@/lib/api/query-params";
 import { draftsVisibleTo } from "@/lib/email/draft-access";
 import { categoryScopeCondition } from "@/lib/promotions/settings";
+import { SENT_FOLDER_STATUSES } from "@/lib/messages/sent-status";
 
 export async function GET(request: Request) {
 	const env = getEnv();
@@ -81,7 +82,10 @@ export async function GET(request: Request) {
 	if (folderId) {
 		conditions.push(eq(messages.folderId, folderId));
 	}
-	if (status) {
+	if (status === "sent") {
+		// Failed deliveries stay in Sent so the sender can see why and retry.
+		conditions.push(inArray(messages.status, [...SENT_FOLDER_STATUSES]));
+	} else if (status) {
 		conditions.push(eq(messages.status, status));
 	}
 	// Composer templates are stored as messages but never listed.

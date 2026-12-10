@@ -12,6 +12,7 @@ import { categoryScopeCondition } from "@/lib/promotions/settings";
 import { getMailboxAccessLevel, listAccessibleMailboxIds } from "@/lib/mailboxes/access";
 import type { MessageFolder } from "@/hooks/types";
 import type { MessageNavigationEntry } from "./types";
+import { SENT_FOLDER_STATUSES } from "@/lib/messages/sent-status";
 
 const folders: MessageFolder[] = ["inbox", "promotions", "starred", "snoozed", "sent", "scheduled", "archived", "spam", "trash"];
 
@@ -74,7 +75,7 @@ export async function GET(request: Request) {
 		conditions.push(gt(messages.snoozedUntil, new Date()));
 	} else if (folder === "sent") {
 		conditions.push(eq(messages.direction, "outbound"));
-		conditions.push(eq(messages.status, "sent"));
+		conditions.push(inArray(messages.status, [...SENT_FOLDER_STATUSES]));
 	} else if (folder === "scheduled") {
 		conditions.push(scheduledMessageCondition(db));
 	} else {

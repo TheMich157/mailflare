@@ -262,6 +262,9 @@ function MessageListRowComponent({
 						className={`mt-1 block truncate text-sm ${unread ? "font-semibold text-neutral-900" : "text-neutral-700"
 							}`}
 					>
+						{message.status === "failed" && (
+							<span className="me-1.5 inline-flex shrink-0 items-center rounded-md bg-red-50 px-1.5 text-[11px] font-medium leading-5 text-red-800 ring-1 ring-inset ring-red-200">{t("list.sendFailed")}</span>
+						)}
 						{message.subject ?? t("list.noSubject")}
 					</span>
 					<span className="mt-0.5 block truncate text-xs leading-5 text-neutral-500">
@@ -355,6 +358,9 @@ function MessageListRowComponent({
 					className="min-w-0 truncate focus-visible:outline-none after:absolute after:inset-0"
 				>
 					<span className={unread ? "font-semibold text-neutral-900" : ""}>
+						{message.status === "failed" && (
+							<span className="me-1.5 inline-flex shrink-0 items-center rounded-md bg-red-50 px-1.5 text-[11px] font-medium leading-5 text-red-800 ring-1 ring-inset ring-red-200">{t("list.sendFailed")}</span>
+						)}
 						{rowMessage.subject ?? t("list.noSubject")}
 					</span>
 					<span className="text-neutral-500"> - {getMessagePreview(rowMessage, config.folder, t)}</span>

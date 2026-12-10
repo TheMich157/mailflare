@@ -21,6 +21,7 @@ import { getComposePreferences } from "@/lib/compose/preferences";
 import { getMailboxDomainAddresses } from "@/lib/mailboxes/domain-addresses";
 import { assertNoSuppressedRecipients, dropSuppressedRecipients } from "@/lib/deliverability/suppression";
 import { brandOutboundBodies } from "@/lib/email/brand-service";
+import { assertOutboundSendable } from "@/lib/email/sendability";
 
 export type SendEmailInput = {
 	userId: string;
@@ -107,6 +108,7 @@ export async function sendEmail(
 		throw new Error(`A message can have at most ${MAX_RECIPIENTS} recipients`);
 	}
 	// Before anything is stored: a refused send leaves no draft, contact or job behind.
+	await assertOutboundSendable(env, sender.fromAddr);
 	await assertNoSuppressedRecipients(env, sender.fromAddr, [...to, ...cc, ...bcc]);
 	await upsertContactsFromAddresses(env, input.userId, [...to, ...cc, ...bcc], "outbound");
 
@@ -344,6 +346,7 @@ async function deliverEmail(env: CloudflareEnv, delivery: PreparedDelivery): Pro
 			.set({ status: "failed", error, updatedAt: new Date() })
 			.where(eq(outboundJobs.id, jobId));
 		await dispatchWebhooks(env, input.userId, "message.failed", { messageId, error });
+		// The queue logs this, and Sent shows the same text. Do not drop it.
 		throw err;
 	}
 }
@@ -495,5 +498,38 @@ export async function processOutboundQueue(
 		if (current?.status === "queued") await processOutboundQueue(env, payload);
 		return;
 	}
+	await deliverEmail(env, delivery);
+}
+
+/**
+ * Sends a message whose last delivery failed. The provider is asked again first,
+ * so an unverified domain fails here with the same error and the row stays failed.
+ * The job is claimed as `sending` before delivery. A queue retry of the original
+ * attempt only delivers a job that is still `queued`, so the two cannot both send.
+ * A provider rejection is stored on the message and thrown, the same as the first attempt.
+ */
+export async function retryFailedSend(env: CloudflareEnv, messageId: string): Promise<void> {
+	const db = getDb(env);
+	const [job] = await db
+		.select({ id: outboundJobs.id, payload: outboundJobs.payload })
+		.from(outboundJobs)
+		.where(and(eq(outboundJobs.messageId, messageId), eq(outboundJobs.status, "failed")))
+		.limit(1);
+	if (!job) throw new Error("This message cannot be retried");
+	const delivery = deliveryFromJob(job.id, messageId, job.payload);
+	try {
+		await assertOutboundSendable(env, delivery.from);
+	} catch (error) {
+		const message = error instanceof Error ? error.message : "Send failed";
+		await db.update(outboundJobs).set({ error: message, updatedAt: new Date() }).where(eq(outboundJobs.id, job.id));
+		throw error;
+	}
+	delivery.attachments = await loadMessageAttachmentContents(env, messageId);
+	const claimed = await db
+		.update(outboundJobs)
+		.set({ status: "sending", error: null, updatedAt: new Date() })
+		.where(and(eq(outboundJobs.id, job.id), eq(outboundJobs.status, "failed")))
+		.returning({ id: outboundJobs.id });
+	if (!claimed.length) throw new Error("This message cannot be retried");
 	await deliverEmail(env, delivery);
 }

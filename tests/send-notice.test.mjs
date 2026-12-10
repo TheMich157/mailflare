@@ -30,9 +30,11 @@ const at = (offsetMs) => new Date(now + offsetMs).toISOString();
 
 test("a delivered scheduled reader follows the message to Sent", () => {
 	assert.equal(resolveSendViewRoute("/scheduled/msg_1", "msg_1", "sent"), "/sent/msg_1");
-	for (const status of ["queued", "sending", "failed"]) {
+	for (const status of ["queued", "sending"]) {
 		assert.equal(resolveSendViewRoute("/scheduled/msg_1", "msg_1", status), null);
 	}
+	assert.equal(resolveSendViewRoute("/scheduled/msg_1", "msg_1", "failed"), "/sent/msg_1");
+	assert.equal(resolveSendViewRoute("/sent/msg_1", "msg_1", "failed"), null);
 });
 
 test("Undo closes only the cancelled message reader, preserving its folder", () => {

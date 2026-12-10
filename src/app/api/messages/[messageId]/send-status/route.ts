@@ -1,15 +1,15 @@
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { messages } from "@/db/schema";
+import { messages, outboundJobs } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth/cookies";
 import { getEnv } from "@/lib/cloudflare";
 import { isOthersDraft } from "@/lib/email/draft-access";
 import { getMailboxAccessLevel } from "@/lib/mailboxes/access";
 
 /**
- * Lightweight delivery status for the compose toast. It deliberately returns only
- * the message status so polling does not load the body, attachments or thread.
+ * Lightweight delivery status for the compose toast. It returns the message status
+ * and, when delivery failed, the provider error. It does not load the body.
  */
 export async function GET(
 	request: Request,
@@ -31,5 +31,16 @@ export async function GET(
 	const access = await getMailboxAccessLevel(db, user, message.mailboxId);
 	if (!access?.canRead) return NextResponse.json({ error: "Message not found" }, { status: 404 });
 
-	return NextResponse.json({ status: message.status }, { headers: { "Cache-Control": "no-store" } });
+	let error: string | null = null;
+	if (message.status === "failed") {
+		const [job] = await db
+			.select({ error: outboundJobs.error })
+			.from(outboundJobs)
+			.where(eq(outboundJobs.messageId, messageId))
+			.orderBy(desc(outboundJobs.updatedAt))
+			.limit(1);
+		error = job?.error ?? null;
+	}
+
+	return NextResponse.json({ status: message.status, error }, { headers: { "Cache-Control": "no-store" } });
 }
