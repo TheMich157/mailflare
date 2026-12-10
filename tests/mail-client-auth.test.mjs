@@ -14,6 +14,7 @@ await build({
 		contents: `
 			export { allowMailClientAuth, mailClientAuthKey, resetMailClientAuthWindow, spendMailClientAuthGlobal } from "./src/lib/mail/client-auth-limit.ts";
 			export { authenticateMailClient } from "./src/lib/mail/client-backend.ts";
+			export { imapGuessKey, noteImapFailure, noteImapSuccess, resetImapGuesses, tooManyImapGuesses } from "./server/runtime/imap-session.ts";
 		`,
 		resolveDir: root,
 		sourcefile: "mail-client-auth-entry.ts",
@@ -29,7 +30,7 @@ await build({
 	logLevel: "silent",
 });
 
-const { allowMailClientAuth, mailClientAuthKey, resetMailClientAuthWindow, spendMailClientAuthGlobal, authenticateMailClient } = await import(
+const { allowMailClientAuth, mailClientAuthKey, resetMailClientAuthWindow, spendMailClientAuthGlobal, authenticateMailClient, imapGuessKey, noteImapFailure, noteImapSuccess, resetImapGuesses, tooManyImapGuesses } = await import(
 	pathToFileURL(join(outDir, "entry.mjs")).href
 );
 
@@ -70,6 +71,19 @@ test("mail client auth fails closed without a limiter, on a blank name, and when
 	assert.equal(await allowMailClientAuth({ LOGIN_RATE_LIMIT: { limit: async () => { throw new Error("down"); } } }, "ada@clipsyncloud.com"), false);
 	assert.equal(await authenticateMailClient({}, "submission", "ada@clipsyncloud.com", "secret", "10.0.0.8"), null);
 	assert.equal(await authenticateMailClient({ LOGIN_RATE_LIMIT: { limit: async () => { throw new Error("down"); } } }, "imap", "ada@clipsyncloud.com", "secret", "10.0.0.8"), null);
+});
+
+test("thirty IMAP failures lock that account only", () => {
+	resetImapGuesses();
+	const now = 1_000;
+	for (let attempt = 0; attempt < 30; attempt += 1) noteImapFailure("Ada@clipsyncloud.com", now);
+	assert.equal(tooManyImapGuesses("ada@clipsyncloud.com", now), true);
+	assert.equal(tooManyImapGuesses("bea@clipsyncloud.com", now), false);
+	assert.equal(imapGuessKey(" Ada@clipsyncloud.com "), "ada@clipsyncloud.com");
+	noteImapSuccess("ada@clipsyncloud.com");
+	assert.equal(tooManyImapGuesses("ada@clipsyncloud.com", now), false);
+	noteImapFailure("ada@clipsyncloud.com", now);
+	assert.equal(tooManyImapGuesses("ada@clipsyncloud.com", now + 15 * 60 * 1000 + 1), false);
 });
 
 test("the global cap stops a spray and a broken clock refuses", () => {

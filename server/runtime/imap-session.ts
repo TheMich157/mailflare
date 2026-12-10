@@ -44,22 +44,33 @@ type Selected = {
 };
 
 const failures = new Map<string, { count: number; at: number }>();
+const IMAP_GUESS_WINDOW_MS = 15 * 60 * 1000;
+const IMAP_GUESS_LIMIT = 30;
 
-function tooManyGuesses(ip: string): boolean {
-	const row = failures.get(ip);
-	if (!row || Date.now() - row.at > 15 * 60 * 1000) return false;
-	return row.count >= 30;
+/** The lockout bucket. The Railway proxy shares one address, so this is the account, not the socket. */
+export function imapGuessKey(username: string): string {
+	return username.trim().toLowerCase();
 }
 
-function noteFailure(ip: string) {
-	const now = Date.now();
-	const row = failures.get(ip);
-	if (!row || now - row.at > 15 * 60 * 1000) failures.set(ip, { count: 1, at: now });
-	else failures.set(ip, { count: row.count + 1, at: row.at });
+export function tooManyImapGuesses(username: string, now = Date.now()): boolean {
+	const row = failures.get(imapGuessKey(username));
+	if (!row || now - row.at > IMAP_GUESS_WINDOW_MS) return false;
+	return row.count >= IMAP_GUESS_LIMIT;
 }
 
-function noteSuccess(ip: string) {
-	failures.delete(ip);
+export function noteImapFailure(username: string, now = Date.now()): void {
+	const key = imapGuessKey(username);
+	const row = failures.get(key);
+	if (!row || now - row.at > IMAP_GUESS_WINDOW_MS) failures.set(key, { count: 1, at: now });
+	else failures.set(key, { count: row.count + 1, at: row.at });
+}
+
+export function noteImapSuccess(username: string): void {
+	failures.delete(imapGuessKey(username));
+}
+
+export function resetImapGuesses(): void {
+	failures.clear();
 }
 
 export function imapQuote(value: string): string {
@@ -316,17 +327,17 @@ export function serveImapConnection(
 			done(tag, "NO [PRIVACYREQUIRED] Log in over TLS");
 			return;
 		}
-		if (tooManyGuesses(ip)) {
+		if (tooManyImapGuesses(username)) {
 			done(tag, "NO [UNAVAILABLE] Too many attempts");
 			return;
 		}
 		const found = await backend.authenticate(username, password, ip);
 		if (!found || found.email.toLowerCase() !== username.trim().toLowerCase()) {
-			noteFailure(ip);
+			noteImapFailure(username);
 			done(tag, "NO [AUTHENTICATIONFAILED] Invalid credentials");
 			return;
 		}
-		noteSuccess(ip);
+		noteImapSuccess(username);
 		account = found;
 		selected = null;
 		done(tag, `OK [CAPABILITY ${capability(true)}] LOGIN completed`);
