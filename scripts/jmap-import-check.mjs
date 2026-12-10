@@ -3,15 +3,13 @@
  * running dev server, in the shape a MIME-composing client sends: upload raw
  * message/rfc822, import it into Drafts, find it again by Message-ID, submit it.
  *
- *   npm run dev && npm run db:seed        # in another shell
- *   node scripts/jmap-import-check.mjs
+ *   npm run dev                            # in another shell
+ *   JMAP_KEY=... node scripts/jmap-import-check.mjs
  *
- * Pass a key with the `jmap` scope in JMAP_KEY, or let the script sign in with
- * the seeded demo account and mint one. BASE_URL overrides http://localhost:3000.
+ * Pass a key with the `jmap` scope in JMAP_KEY. BASE_URL overrides http://localhost:3000.
  */
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3000").replace(/\/$/, "");
-const DEMO = { email: "admin@example.com", password: "demo-password-change-me" };
 
 let passed = 0;
 let failed = 0;
@@ -32,20 +30,7 @@ function section(title) {
 
 async function mintKey() {
 	if (process.env.JMAP_KEY) return process.env.JMAP_KEY;
-	const login = await fetch(`${BASE}/api/auth/login`, {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(DEMO),
-	});
-	if (!login.ok) throw new Error(`login failed (${login.status}); run npm run db:seed first`);
-	const cookie = (login.headers.getSetCookie?.() ?? []).map((value) => value.split(";")[0]).join("; ");
-	const created = await fetch(`${BASE}/api/api-keys`, {
-		method: "POST",
-		headers: { "Content-Type": "application/json", Cookie: cookie },
-		body: JSON.stringify({ name: `import-check ${Date.now()}`, scopes: ["jmap"] }),
-	});
-	if (!created.ok) throw new Error(`could not mint an API key (${created.status})`);
-	return (await created.json()).key;
+	throw new Error("set JMAP_KEY to an API key with the jmap scope");
 }
 
 /** One JMAP request; returns the method responses. */

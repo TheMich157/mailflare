@@ -1,15 +1,16 @@
 import { createHmac } from "node:crypto";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { e2eAccount, ensureLocalAccount } from "./local-account.mjs";
 
-const EMAIL = "admin@example.com";
-const PASSWORD = "demo-password-change-me";
+const EMAIL = e2eAccount.email;
+const PASSWORD = e2eAccount.password;
 let authenticatorId = "";
 /** The authenticator secret of the running enrollment, used to sign a code. */
 let totpSecret = "";
 
 /**
- * A fresh instance has no schema yet, so a reset cannot delete or seed the demo
- * account. The setup route applies the bundled migrations; a 403 means an admin
+ * A fresh instance has no schema yet, so the local account helper cannot write
+ * rows. The setup route applies the bundled migrations; a 403 means an admin
  * already exists, which also means the database is initialized.
  */
 async function prepareDatabase(request: APIRequestContext) {
@@ -21,12 +22,9 @@ async function prepareDatabase(request: APIRequestContext) {
 	expect(typeof body?.migrated).toBe("boolean");
 }
 
-/** Reset and seed the demo account, failing instead of leaving the next test without credentials. */
-async function resetDemo(request: APIRequestContext) {
-	const response = await request.post("/api/seed?reset=1");
-	const body = await response.json().catch(() => null);
-	expect(response.ok(), `POST /api/seed?reset=1 returned ${response.status()}: ${JSON.stringify(body)}`).toBe(true);
-	expect(body?.ok).toBe(true);
+/** Replace the local test account so the next test has known credentials. */
+function resetAccount() {
+	ensureLocalAccount();
 }
 
 async function sessionHeaders(page: Page): Promise<Record<string, string>> {
@@ -92,9 +90,8 @@ async function logout(page: Page) {
 	await page.goto("/login");
 }
 
-// Leave the documented demo password usable after the lifecycle test removes it.
-test.afterEach(async ({ request }) => {
-	await resetDemo(request);
+test.afterEach(async () => {
+	resetAccount();
 });
 
 /**
@@ -197,7 +194,7 @@ async function enrollAuthenticator(page: Page) {
 
 test("passkey lifecycle: add, rename, sign in, second step, password removal", async ({ page, request }) => {
 	test.setTimeout(180_000);
-	await resetDemo(request);
+	await resetAccount();
 	await isolateRateLimit(page, "203.0.113.11");
 	await enableVirtualAuthenticator(page);
 	await setPresence(page, false);
@@ -283,9 +280,9 @@ test("passkey lifecycle: add, rename, sign in, second step, password removal", a
 	await setPresence(page, false);
 });
 
-test("first passkey can make the account passkey-only", async ({ page, request }) => {
+test("first passkey can make the account passkey-only", async ({ page }) => {
 	test.setTimeout(180_000);
-	await resetDemo(request);
+	await resetAccount();
 	await isolateRateLimit(page, "203.0.113.12");
 	await enableVirtualAuthenticator(page);
 	await setPresence(page, false);
@@ -311,9 +308,9 @@ test("first passkey can make the account passkey-only", async ({ page, request }
 	await setPresence(page, false);
 });
 
-test("turning the authenticator off keeps the two-step policy as it was", async ({ page, request }) => {
+test("turning the authenticator off keeps the two-step policy as it was", async ({ page }) => {
 	test.setTimeout(180_000);
-	await resetDemo(request);
+	await resetAccount();
 	await isolateRateLimit(page, "203.0.113.14");
 	await enableVirtualAuthenticator(page);
 	await setPresence(page, false);
@@ -340,7 +337,7 @@ test("turning the authenticator off keeps the two-step policy as it was", async 
 test("adding a password chooses its second-factor policy with one passkey scan", async ({ page, request }) => {
 	test.setTimeout(240_000);
 	await page.setViewportSize({ width: 390, height: 844 });
-	await resetDemo(request);
+	await resetAccount();
 	await isolateRateLimit(page, "203.0.113.15");
 	await enableVirtualAuthenticator(page);
 	await setPresence(page, false);
@@ -412,7 +409,7 @@ test("adding a password chooses its second-factor policy with one passkey scan",
 test("removing the last passkey warns and disables its second-factor requirement", async ({ page, request }) => {
 	test.setTimeout(180_000);
 	await page.setViewportSize({ width: 390, height: 844 });
-	await resetDemo(request);
+	await resetAccount();
 	await isolateRateLimit(page, "203.0.113.16");
 	await enableVirtualAuthenticator(page);
 	await setPresence(page, false);
@@ -458,9 +455,9 @@ test("removing the last passkey warns and disables its second-factor requirement
 	await loginWithPassword(page);
 });
 
-test("removing the last passkey preserves authenticator two-step verification", async ({ page, request }) => {
+test("removing the last passkey preserves authenticator two-step verification", async ({ page }) => {
 	test.setTimeout(180_000);
-	await resetDemo(request);
+	await resetAccount();
 	await isolateRateLimit(page, "203.0.113.17");
 	await enableVirtualAuthenticator(page);
 	await setPresence(page, false);
@@ -484,9 +481,9 @@ test("removing the last passkey preserves authenticator two-step verification", 
 	await page.waitForURL("**/inbox", { timeout: 30_000 });
 });
 
-test("first passkey removes the password and the authenticator codes together", async ({ page, request }) => {
+test("first passkey removes the password and the authenticator codes together", async ({ page }) => {
 	test.setTimeout(180_000);
-	await resetDemo(request);
+	await resetAccount();
 	await isolateRateLimit(page, "203.0.113.13");
 	await enableVirtualAuthenticator(page);
 	await setPresence(page, false);

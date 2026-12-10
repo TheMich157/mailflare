@@ -9,8 +9,8 @@
 # The feature graphic is set in Flectar's brand fonts, which stay in the
 # private flectar.com repository and never enter this one. The render reads
 # them from a checkout of it, FLECTAR_SITE or else flectar.com next to the
-# main checkout of this repository. Without one, the script renders the
-# screenshots and leaves the feature graphic as it is.
+# main checkout of this repository. Without one, the script draws the public
+# graphic instead: the app icon and Google Sans, with no mailbox on it.
 #
 # Needs Cargo, which builds the app to draw the open message the way its
 # reader does, slint-viewer 1.19 or newer, jq, resvg (cargo install resvg)
@@ -65,24 +65,24 @@ slint-viewer --edition 1.19 --check "$ui"
 # The sender pictures, named after the domains the screenshot data looks up.
 senders="$temporary_dir/senders"
 mkdir -p "$senders"
-for svg in "$store_dir"/senders/*.svg; do
+for svg in "$repo_dir"/tests/fixtures/senders/*.svg; do
   resvg --width 128 --height 128 "$svg" "$senders/$(basename "$svg" .svg).png"
 done
 
 # The list screenshots open the first message; the reader's opens the
-# airline's check-in email, resources/store/store-email.html.
+# check-in email, tests/fixtures/store-email.html.
 data="$temporary_dir/store-data.json"
 message_data="$temporary_dir/store-message-data.json"
-jq --arg open "" -f "$store_dir/store-data.jq" "$repo_dir/resources/screenshots/demo-data.json" > "$data"
+jq --arg open "" -f "$store_dir/store-data.jq" "$repo_dir/tests/fixtures/mail.json" > "$data"
 jq --arg open hello@kite.example -f "$store_dir/store-data.jq" \
-  "$repo_dir/resources/screenshots/demo-data.json" > "$message_data"
+  "$repo_dir/tests/fixtures/mail.json" > "$message_data"
 # slint-viewer drops a whole list when one of its pictures is missing.
 missing="$(jq -r '[.selected_address, .emails[].address, .contacts[].email]
   | map(split("@") | last) | unique[]' "$data" "$message_data" | sort -u | while read -r domain; do
   [[ -f "$senders/$domain.png" ]] || printf '%s ' "$domain"
 done)"
 if [[ -n "$missing" ]]; then
-  echo "resources/store/senders has no picture for: $missing" >&2
+  echo "tests/fixtures/senders has no picture for: $missing" >&2
   exit 1
 fi
 
@@ -113,7 +113,7 @@ prepare() {
     --arg tab_strip default \
     --arg window_frame "" \
     --arg favicon_dir "$senders" \
-    --arg pdf_preview "$repo_dir/resources/screenshots/demo-pdf-preview.svg" \
+    --arg pdf_preview "$repo_dir/tests/fixtures/demo-pdf-preview.svg" \
     --argjson show_threads false \
     --argjson show_account_markers false \
     --argjson email "$email" \
@@ -183,18 +183,22 @@ shot 4-contacts light
 shot 5-inbox-dark dark
 
 # The brand fonts are copied for the render only and leave with the
-# temporary directory.
+# temporary directory. Without them, the public graphic still has to be
+# written: Play's check refuses a listing that has no feature graphic.
+graphic="$temporary_dir/graphic"
+mkdir -p "$graphic/fonts"
+cp "$repo_dir/resources/app-icon/flectar-mail-masked.svg" "$graphic/icon.svg"
 if [[ "$feature_graphic" == true ]]; then
-  graphic="$temporary_dir/graphic"
-  mkdir -p "$graphic/fonts"
   cp "$store_dir/feature-graphic.html" "$temporary_dir/1-inbox/screen.png" "$graphic/"
-  cp "$repo_dir/resources/app-icon/flectar-mail-masked.svg" "$graphic/icon.svg"
   cp "$brand_fonts/FlectarSerif-Regular.woff2" "$brand_fonts/FlectarGrotesk-VF.woff2" "$graphic/fonts/"
   echo "Rendering the feature graphic"
   capture "$graphic/feature-graphic.html" 1024 500 1 "$temporary_dir/feature-graphic.png"
-  python3 "$repo_dir/scripts/png-opaque.py" "$temporary_dir/feature-graphic.png" "$images_dir/featureGraphic.png"
 else
-  echo "Left the feature graphic as it is, since its brand fonts need a flectar.com checkout (FLECTAR_SITE)" >&2
+  cp "$store_dir/feature-graphic-public.html" "$graphic/feature-graphic.html"
+  cp "$google_sans" "$graphic/GoogleSansFlex.ttf"
+  echo "Rendering the feature graphic with Google Sans"
+  capture "$graphic/feature-graphic.html" 1024 500 1 "$temporary_dir/feature-graphic.png"
 fi
+python3 "$repo_dir/scripts/png-opaque.py" "$temporary_dir/feature-graphic.png" "$images_dir/featureGraphic.png"
 
 python3 "$repo_dir/scripts/check-store-listing.py"

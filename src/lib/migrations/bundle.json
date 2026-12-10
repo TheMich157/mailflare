@@ -1021,6 +1021,14 @@
         "UPDATE `users` SET `is_primary_admin` = 0\nWHERE `is_primary_admin` = 1\n\tAND `id` != (\n\t\tSELECT `id` FROM `users`\n\t\tWHERE `is_primary_admin` = 1\n\t\tORDER BY `disabled` ASC, `created_at` ASC, `id` ASC\n\t\tLIMIT 1\n\t);",
         "CREATE UNIQUE INDEX `users_one_primary_admin_idx` ON `users` (`is_primary_admin`) WHERE `is_primary_admin` = 1;"
       ]
+    },
+    {
+      "name": "0105_imap_message_uids.sql",
+      "statements": [
+        "CREATE TABLE `imap_message_uids` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`scope` text NOT NULL,\n\t`message_id` text NOT NULL,\n\t`uid` integer NOT NULL,\n\tFOREIGN KEY (`message_id`) REFERENCES `messages`(`id`) ON UPDATE no action ON DELETE cascade\n);",
+        "CREATE UNIQUE INDEX `imap_message_uids_scope_message_idx` ON `imap_message_uids` (`scope`, `message_id`);",
+        "CREATE UNIQUE INDEX `imap_message_uids_scope_uid_idx` ON `imap_message_uids` (`scope`, `uid`);"
+      ]
     }
   ]
 }

@@ -149,9 +149,15 @@ and the DNS page shows what to set by hand.
 | `APP_URL` | request origin | Public URL behind a proxy. Browser requests that change data must come from this origin. Required for password reset on the self-hosted server: reset links are never built from the `Host` header, so without it no reset email is sent. |
 | `TRUST_PROXY` | unset | Hop count for the proxy in front of the process. `1` for one reverse proxy (nginx, Caddy, Traefik): the client is the rightmost `X-Forwarded-For` entry and `X-Forwarded-Proto` is believed. **On Railway set `TRUST_PROXY=2`.** Railway's edge sends `X-Forwarded-For: <client>, <edge>` and the socket is a third internal address; `1` selects the edge, so every visitor shares one login rate-limit bucket. `0` ignores forwarding headers (use this when the process is exposed directly). When the variable is unset, a process Railway started (`RAILWAY_ENVIRONMENT` or `RAILWAY_PROJECT_ID`) uses 2 hops; set `2` explicitly so the hop count does not depend on that detection. A value further left than the trusted hops is ignored, so a client cannot pick a new bucket by prepending an address. |
 | `SMTP_INBOUND_PORT` | `25` | Inbound SMTP; `0` disables |
-| `MAIL_HOSTNAME` | `mail.<domain>` | Host the MX record points at; SMTP banner |
+| `IMAP_PORT` | `993` | IMAP implicit TLS bind port; `0` disables. Clients dial `MAIL_IMAP_PORT` |
+| `IMAP_PORT_STARTTLS` | `143` | IMAP STARTTLS bind port; `0` disables |
+| `SMTPS_PORT` | `465` | Submission implicit TLS bind port; `0` disables |
+| `SUBMISSION_PORT` | `587` | Submission STARTTLS bind port; `0` disables. Clients dial `MAIL_SMTP_PORT` |
+| `MAIL_IMAP_HOST`, `MAIL_SMTP_HOST`, `MAIL_HOSTNAME` | `APP_URL` host | Hostname published in Autodiscover, and the SMTP banner. A Railway TCP proxy hostname goes here |
+| `MAIL_IMAP_PORT`, `MAIL_SMTP_PORT`, `MAIL_SMTPS_PORT` | `993`, `587`, `465` | Ports published to clients. Set these to the public proxy ports when they differ from the bind ports |
+| `MAIL_IMAP_SECURITY`, `MAIL_SMTP_SECURITY` | from the port | `ssl` or `starttls`. A port other than 143 or 587 is advertised as implicit TLS, so a high port that forwards to STARTTLS must say `starttls` |
 | `SMTP_MAX_SIZE` | 36 MiB | Largest raw inbound message; allows for encoding overhead on up to 25 MB of attachments. Oversized mail receives an SMTP rejection, which the sender's mail provider can report as a delivery failure. |
-| `SMTP_TLS_KEY`, `SMTP_TLS_CERT` | unset | STARTTLS certificate for the listener. Production logs a warning while both are unset |
+| `SMTP_TLS_KEY`, `SMTP_TLS_CERT` | unset | Certificate for inbound STARTTLS and for IMAP and submission. Without both, IMAP and submission do not listen |
 | `SMTP_URL` | unset | Outbound relay |
 | `SMTP_TLS_REJECT_UNAUTHORIZED` | `true` | In development, `false` trusts a self-signed relay. Ignored when `NODE_ENV` is `production` or any `RAILWAY_*` service variable is set |
 | `CF_EMAIL_WORKER_NAME` | `mailflare` | Worker name that Email Routing rules created through the Cloudflare API target. If you change it on an install whose rules already target `mailflare`, recreate those rules; the old ones are no longer recognised |
@@ -202,17 +208,19 @@ npm run build:node
 MAILFLARE_RUNTIME=node NODE_ENV=production DATA_DIR=./data node dist/server.mjs
 ```
 
-Port 25 needs root or `CAP_NET_BIND_SERVICE`. The image runs as `node`. If it
-is started as root and `SMTP_INBOUND_PORT` is `0` or `1024` or higher,
-`docker/entrypoint.sh` gives `/data` to `node` and re-executes as that user.
-A privileged port stays root and the process logs how to leave root.
+Ports 25, 143, 465, 587 and 993 need root or `CAP_NET_BIND_SERVICE`. The image
+runs as `node`. If it is started as root and every one of `SMTP_INBOUND_PORT`,
+`IMAP_PORT`, `IMAP_PORT_STARTTLS`, `SMTPS_PORT` and `SUBMISSION_PORT` is `0` or
+`1024` or higher, `docker/entrypoint.sh` gives `/data` to `node` and re-executes
+as that user. Any privileged port in that list stays root and the process logs
+how to leave root.
 
-On Railway the service sets `RAILWAY_RUN_UID=0`, which is what binds port 25,
-and the Railway UI cannot add `CAP_NET_BIND_SERVICE`. To run as `node`: set
-`SMTP_INBOUND_PORT=2525`, remove `RAILWAY_RUN_UID` (or set it to `1000`), and
-accept public port 25 on a relay that forwards to 2525. The first start on
-the high port changes `/data` to the `node` user. Leaving port 25 on Railway
-means the process keeps running as root.
+On Railway the service sets `RAILWAY_RUN_UID=0`, which is what binds those
+ports, and the Railway UI cannot add `CAP_NET_BIND_SERVICE`. To run as `node`,
+move every listener to `0` or `1024` or higher, remove `RAILWAY_RUN_UID` (or
+set it to `1000`), and forward the public ports. Leaving any default mail port
+on Railway means the process keeps running as root. See [Outlook](outlook.md)
+for the TCP proxy and DNS records clients need.
 
 On a VPS, `docker run --user node --cap-add NET_BIND_SERVICE` binds port 25
 without root. Otherwise use `SMTP_INBOUND_PORT=2525` behind a port forward.

@@ -35,15 +35,3 @@ export type SidebarItem = {
 	count?: string;
 };
 
-export type MailPreview = {
-	icon: LucideIcon;
-	sender: string;
-	subjectKey: TranslationKey;
-	previewKey: TranslationKey;
-	badgeKey: TranslationKey;
-};
-
-export type LandingStat = {
-	value: string;
-	label: string;
-};

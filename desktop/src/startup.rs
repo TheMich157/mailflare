@@ -1684,7 +1684,7 @@ mod warm_start_tests {
     #[test]
     fn benchmark_warm_cache_fixture_matches_the_current_format() {
         let snapshot: WarmStartSnapshot = serde_json::from_str(include_str!(
-            "../resources/benchmarks/warm-cache/warm-start-mailbox-v8.json"
+            "../tests/fixtures/warm-start-mailbox-v8.json"
         ))
         .unwrap();
 

@@ -25,13 +25,15 @@ const PROTOCOL_SCOPE: Record<AppPasswordProtocol, AppPasswordScope> = {
 };
 
 /**
- * The scopes a new app password may carry on this server: JMAP always, and
- * `dav` (CalDAV and CardDAV) while an administrator has turned it on. IMAP and
- * SMTP submission are added when their servers ship, so nobody can mint a
- * credential nothing accepts.
+ * The scopes a new app password may carry on this server: JMAP always, `dav`
+ * while an administrator has turned CalDAV on, and IMAP plus SMTP submission
+ * on the Node server, which is where those listeners run.
  */
 export async function availableAppPasswordProtocols(env: CloudflareEnv): Promise<AppPasswordScope[]> {
-	return (await isDavEnabled(env)) ? ["jmap", "dav"] : ["jmap"];
+	const protocols: AppPasswordScope[] = ["jmap"];
+	if (await isDavEnabled(env)) protocols.push("dav");
+	if (isNodeRuntime(env)) protocols.push("imap", "submission");
+	return protocols;
 }
 
 /**

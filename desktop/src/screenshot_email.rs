@@ -1,8 +1,8 @@
 //! The messages shown in the reader of the screenshots.
 //!
-//! `resources/screenshots/demo-email.html`, the Cloudflare message of every
-//! desktop screenshot, and `resources/store/store-email.html`, the one in the
-//! Google Play listing, are ordinary light-only HTML emails. They are rendered
+//! `tests/fixtures/demo-email.html` and `tests/fixtures/store-email.html` are
+//! ordinary light-only HTML emails used only by the ignored screenshot tests.
+//! They are rendered
 //! by the same reader, at the width the reading pane lays them out at and with
 //! the message colors of the current theme preset, so dark screenshots show
 //! the shipping adaptation rather than a painted mock-up.
@@ -16,11 +16,11 @@ use std::path::{Path, PathBuf};
 
 const HTML_PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/resources/screenshots/demo-email.html"
+    "/tests/fixtures/demo-email.html"
 );
 const STORE_HTML_PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/resources/store/store-email.html"
+    "/tests/fixtures/store-email.html"
 );
 const PRESETS: [&str; 4] = ["default", "teal", "green", "purple"];
 const THEMES: [&str; 2] = ["light", "dark"];
