@@ -1,9 +1,9 @@
-import { readFileSync } from "node:fs";
 import { SMTPServer } from "smtp-server";
 import type { SMTPServerSession } from "smtp-server";
 import { intakeIncomingMail } from "@/lib/email/intake";
 import { inboundAttachmentLimitReasonFromRaw } from "@/lib/email/inbound-attachments";
 import { recordRuleMatch, resolveInboundAddress } from "@/lib/email/routing";
+import { smtpGreetingHostname } from "@/lib/mail/client-config";
 import { isPublicIpv4 } from "@/lib/spam/domain-utils";
 import { getDb } from "@/db";
 import { domains } from "@/db/schema";
@@ -29,7 +29,7 @@ const UNTRUSTED_HEADERS = ["authentication-results", "received-spf", "arc-authen
 export function startSmtpListener(
 	env: CloudflareEnv,
 	mailer: Mailer,
-	options: { port: number; host?: string; maxSize: number; hostname?: string; tls: { keyPath: string; certPath: string } | null; onBound?: () => void },
+	options: { port: number; host?: string; maxSize: number; hostname?: string; tls: { key: Buffer; cert: Buffer } | null; onBound?: () => void },
 ) {
 	// STARTTLS is only offered with a real certificate; smtp-server's built-in
 	// one has a public private key, and advertising it would mislead senders.
@@ -74,10 +74,10 @@ export function startSmtpListener(
 				},
 			);
 		},
-		name: options.hostname,
+		name: options.hostname?.trim() || smtpGreetingHostname(),
 		authOptional: true,
 		disabledCommands: options.tls ? ["AUTH"] : ["AUTH", "STARTTLS"],
-		...(options.tls ? { key: readFileSync(options.tls.keyPath), cert: readFileSync(options.tls.certPath) } : {}),
+		...(options.tls ? { key: options.tls.key, cert: options.tls.cert } : {}),
 		size: options.maxSize,
 		banner: "Mailflare",
 		onData(stream, session: SMTPServerSession, callback) {

@@ -21,7 +21,8 @@ import { applyMigrations } from "./runtime/migrate";
 import { startScheduler } from "./runtime/scheduler";
 import { startSmtpListener } from "./runtime/smtp";
 import { startClientMailListeners } from "./runtime/client-mail";
-import { clientMailBindPlan } from "@/lib/mail/client-config";
+import { clientMailBindPlan, smtpGreetingHostname } from "@/lib/mail/client-config";
+import { tlsMaterialFromEnv } from "@/lib/mail/tls-material";
 import { canonicalDiscoveryPath } from "@/lib/mail/autodiscover";
 import { warnTurnstileConfiguration } from "@/lib/auth/turnstile";
 import { clientIpFromForwarded, forwardedHop, trustedProxyHops, trustReverseProxy } from "@/lib/http/forwarded";
@@ -186,15 +187,16 @@ async function main() {
 		listenerBound();
 	});
 
-	const clientMailServers = startClientMailListeners(env, { hostname: process.env.MAIL_HOSTNAME, onBound: listenerBound });
+	const greeting = smtpGreetingHostname();
+	const clientMailServers = startClientMailListeners(env, { hostname: greeting, onBound: listenerBound });
 
 	if (smtpEnabled) {
 		startSmtpListener(env, runtime.mailer, {
 			port: smtpPort,
 			host: process.env.SMTP_INBOUND_HOST,
 			maxSize: Number(process.env.SMTP_MAX_SIZE ?? 36 * 1024 * 1024),
-			hostname: process.env.MAIL_HOSTNAME,
-			tls: process.env.SMTP_TLS_KEY && process.env.SMTP_TLS_CERT ? { keyPath: process.env.SMTP_TLS_KEY, certPath: process.env.SMTP_TLS_CERT } : null,
+			hostname: greeting,
+			tls: tlsMaterialFromEnv(),
 			onBound: listenerBound,
 		});
 	}

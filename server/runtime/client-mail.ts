@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
-import { clientMailBindPlan } from "@/lib/mail/client-config";
+import { clientMailBindPlan, smtpGreetingHostname } from "@/lib/mail/client-config";
 import { createImapBackend } from "@/lib/mail/client-backend";
+import { tlsMaterialFromEnv } from "@/lib/mail/tls-material";
 import { listenImap } from "./imap-session";
 import { startSubmissionListener } from "./submission";
 
@@ -19,16 +19,17 @@ export function startClientMailListeners(
 		}
 		return [];
 	}
-	const tls = { keyPath: process.env.SMTP_TLS_KEY!, certPath: process.env.SMTP_TLS_CERT! };
-	const material = { key: readFileSync(tls.keyPath), cert: readFileSync(tls.certPath) };
+	const material = tlsMaterialFromEnv();
+	if (!material) return [];
 	const backend = createImapBackend(env);
+	const hostname = options.hostname?.trim() || smtpGreetingHostname();
 	const closers: { close: () => void }[] = [];
 	for (const listener of plan) {
 		if (listener.kind === "imap") {
 			const server = listenImap(backend, { port: listener.port, implicit: listener.implicit, tls: material, onBound: options.onBound });
 			if (server) closers.push(server);
 		} else {
-			closers.push(startSubmissionListener(env, { port: listener.port, implicit: listener.implicit, tls, hostname: options.hostname, onBound: options.onBound }));
+			closers.push(startSubmissionListener(env, { port: listener.port, implicit: listener.implicit, tls: material, hostname, onBound: options.onBound }));
 		}
 	}
 	return closers;

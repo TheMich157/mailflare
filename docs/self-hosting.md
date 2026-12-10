@@ -96,7 +96,7 @@ DMARC records to create. Domain routing rules work as on Cloudflare: reject
 rules answer the sender with a 550 during delivery, forward rules relay the
 message through your outbound SMTP.
 
-`SMTP_TLS_KEY` and `SMTP_TLS_CERT` (paths inside the container) enable
+`SMTP_TLS_KEY` and `SMTP_TLS_CERT` (a path inside the container, PEM text, or base64 of that PEM) enable
 STARTTLS with your own certificate. Without them the listener does not offer
 STARTTLS, and a production process logs a warning: mail from the internet can
 be read on the path to the server. Mount a certificate and a private key and
@@ -153,11 +153,11 @@ and the DNS page shows what to set by hand.
 | `IMAP_PORT_STARTTLS` | `143` | IMAP STARTTLS bind port; `0` disables |
 | `SMTPS_PORT` | `465` | Submission implicit TLS bind port; `0` disables |
 | `SUBMISSION_PORT` | `587` | Submission STARTTLS bind port; `0` disables. Clients dial `MAIL_SMTP_PORT` |
-| `MAIL_IMAP_HOST`, `MAIL_SMTP_HOST`, `MAIL_HOSTNAME` | `APP_URL` host | Hostname published in Autodiscover, and the SMTP banner. A Railway TCP proxy hostname goes here |
+| `MAIL_IMAP_HOST`, `MAIL_SMTP_HOST`, `MAIL_HOSTNAME` | `mail.clipsyncloud.com` for the SMTP banner | Hostname published in Autodiscover. The SMTP greeting uses `MAIL_HOSTNAME`, then `MAIL_SMTP_HOST`, then `mail.clipsyncloud.com` |
 | `MAIL_IMAP_PORT`, `MAIL_SMTP_PORT`, `MAIL_SMTPS_PORT` | `993`, `587`, `465` | Ports published to clients. Set these to the public proxy ports when they differ from the bind ports |
 | `MAIL_IMAP_SECURITY`, `MAIL_SMTP_SECURITY` | from the port | `ssl` or `starttls`. A port other than 143 or 587 is advertised as implicit TLS, so a high port that forwards to STARTTLS must say `starttls` |
 | `SMTP_MAX_SIZE` | 36 MiB | Largest raw inbound message; allows for encoding overhead on up to 25 MB of attachments. Oversized mail receives an SMTP rejection, which the sender's mail provider can report as a delivery failure. |
-| `SMTP_TLS_KEY`, `SMTP_TLS_CERT` | unset | Certificate for inbound STARTTLS and for IMAP and submission. Without both, IMAP and submission do not listen |
+| `SMTP_TLS_KEY`, `SMTP_TLS_CERT` | unset | Certificate for inbound STARTTLS and for IMAP and submission: a file path, PEM text, or base64 PEM. Without both, IMAP and submission do not listen |
 | `SMTP_URL` | unset | Outbound relay |
 | `SMTP_TLS_REJECT_UNAUTHORIZED` | `true` | In development, `false` trusts a self-signed relay. Ignored when `NODE_ENV` is `production` or any `RAILWAY_*` service variable is set |
 | `CF_EMAIL_WORKER_NAME` | `mailflare` | Worker name that Email Routing rules created through the Cloudflare API target. If you change it on an install whose rules already target `mailflare`, recreate those rules; the old ones are no longer recognised |
