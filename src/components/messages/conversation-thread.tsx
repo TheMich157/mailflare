@@ -19,6 +19,7 @@ import { MessageDetailsPanel } from "./message-details-panel";
 import { SenderCheckBadge, SenderCheckNotice } from "./sender-check-notice";
 import { MessageOpenStatus } from "./message-open-status";
 import { MessageFollowUpStatus } from "@/components/follow-ups/message-follow-up-status";
+import { FailedSendNotice } from "./failed-send-notice";
 import {
 	getConversationRecipients,
 	getConversationSender,
@@ -254,6 +255,7 @@ export function ConversationMessageCard({
 						<span>{formatUserDate(message.createdAt, { month: "short", day: "2-digit", year: "numeric" })}</span>
 					</div>
 				</div>
+				{message.status === "failed" && <FailedSendNotice messageId={message.id} />}
 				{expanded && (
 					<SenderCheckNotice
 						message={message}

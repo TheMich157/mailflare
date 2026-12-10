@@ -1,6 +1,7 @@
 import type { MessageCounts, MessageFolder } from "@/hooks/types";
 import type { PromotionMode } from "@/lib/promotions/settings";
 import type { CountableFolder, MessageCountRow } from "./types";
+import { isSentFolderStatus } from "@/lib/messages/sent-status";
 
 export function getMessageFolder(row: MessageCountRow): CountableFolder {
 	if (row.snoozedUntil && row.snoozedUntil > new Date()) return "snoozed";
@@ -8,7 +9,7 @@ export function getMessageFolder(row: MessageCountRow): CountableFolder {
 	if (row.status === "spam") return "spam";
 	if (row.status === "archived") return "archived";
 	if (row.direction === "inbound" && row.status === "received" && !row.folderId) return "inbox";
-	if (row.direction === "outbound" && row.status === "sent") return "sent";
+	if (row.direction === "outbound" && isSentFolderStatus(row.status)) return "sent";
 	if (row.direction === "outbound" && row.status === "draft") return "drafts";
 	return null;
 }

@@ -185,7 +185,7 @@ export function ComposeForm({
 
 	useEffect(() => {
 		if (!toast) return;
-		const timer = setTimeout(() => setToast(null), 3200);
+		const timer = setTimeout(() => setToast(null), toast.type === "error" ? 12_000 : 3200);
 		return () => clearTimeout(timer);
 	}, [toast]);
 
@@ -540,15 +540,26 @@ export function ComposeForm({
 			durationMs: DELIVERY_WAIT_MS,
 			poll: {
 				messageId,
-				onStatus: (status) => {
+				onStatus: (status, error) => {
 					if (status === "sent") {
 						// Delivered: refresh the lists even if a newer toast has taken over.
 						showSentNotice(messageId, subjectLabel, noticeId);
 						return;
 					}
 					if (!isCurrentNotice(noticeId)) return;
-					if (status === "failed") showNotice(t("compose.error.sendFailed"), { tone: "error" });
-					else showNotice(null);
+					if (status === "failed") {
+						window.dispatchEvent(new Event("mailflare:messages-changed"));
+						showNotice(error?.trim() || t("compose.error.sendFailed"), {
+							tone: "error",
+							durationMs: 20_000,
+							actions: [
+								{ label: t("compose.retrySend"), onClick: () => retryFailed(messageId) },
+								{ label: t("compose.viewSent"), onClick: () => router.push(`/sent/${messageId}`) },
+							],
+						});
+						return;
+					}
+					showNotice(null);
 				},
 			},
 		}) ?? 0;
@@ -563,6 +574,25 @@ export function ComposeForm({
 		if (!isCurrentNotice(sourceNoticeId)) return;
 		const content = buildSubjectNotice("compose.sentSubject", subjectLabel, messageId, false);
 		showNotice(content.message, { parts: content.parts, durationMs: SENT_NOTICE_MS });
+	}
+
+	async function retryFailed(messageId: string) {
+		const response = await authFetch(`/api/messages/${messageId}/retry-send`, { method: "POST" });
+		const result = await response.json().catch(() => ({})) as { error?: string };
+		clearMessageDetailCache();
+		window.dispatchEvent(new Event("mailflare:messages-changed"));
+		if (!response.ok) {
+			showNotice(result.error ?? t("compose.error.sendFailed"), {
+				tone: "error",
+				durationMs: 20_000,
+				actions: [
+					{ label: t("compose.retrySend"), onClick: () => retryFailed(messageId) },
+					{ label: t("compose.viewSent"), onClick: () => router.push(`/sent/${messageId}`) },
+				],
+			});
+			return;
+		}
+		showNotice(t("compose.sent"));
 	}
 
 	async function sendNow(messageId: string, subjectLabel: string, sourceNoticeId: number) {
@@ -816,7 +846,7 @@ export function ComposeForm({
 				<div
 					role={toast.type === "error" ? "alert" : "status"}
 					className={cn(
-						"fixed z-[60] max-w-[calc(100vw-3rem)] rounded-lg px-4 py-3 text-sm font-medium shadow-lg",
+						"fixed z-[60] max-w-[calc(100vw-3rem)] whitespace-pre-wrap break-words rounded-lg px-4 py-3 text-sm font-medium shadow-lg",
 						"inset-x-6 bottom-[max(5rem,calc(env(safe-area-inset-bottom,0px)+4.5rem))] md:bottom-6 md:[inset-inline-end:auto] md:[inset-inline-start:calc(var(--sidebar-width,260px)+1.5rem)]",
 						toast.type === "success" ? "bg-green-600 text-white" : "bg-red-600 text-white",
 					)}

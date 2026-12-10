@@ -75,6 +75,8 @@ test("status folders track their own status", () => {
 		assert.equal(messageMatchesFolder(state({ status: "received" }), folder, null, NOW), false, folder);
 	}
 	assert.equal(messageMatchesFolder(state({ status: "sent" }), "sent", null, NOW), true);
+	assert.equal(messageMatchesFolder(state({ status: "failed" }), "sent", null, NOW), true);
+	assert.equal(messageMatchesFolder(state({ status: "failed" }), "scheduled", null, NOW), false);
 	assert.equal(messageMatchesFolder(state({ status: "queued" }), "scheduled", null, NOW), true);
 	assert.equal(messageMatchesFolder(state({ status: "draft" }), "drafts", null, NOW), true);
 });

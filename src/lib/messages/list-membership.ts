@@ -51,7 +51,7 @@ export function messageMatchesFolder(
 			&& state.folderId == null
 			&& snoozedAt(state.snoozedUntil, now);
 	}
-	if (folder === "sent") return state.status === "sent";
+	if (folder === "sent") return state.status === "sent" || state.status === "failed";
 	if (folder === "scheduled") return state.status === "queued";
 	if (folder === "drafts") return state.status === "draft";
 	return state.status === folder;

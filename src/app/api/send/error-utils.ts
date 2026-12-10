@@ -9,5 +9,6 @@ export function getSendErrorStatus(message: string): number {
 	) {
 		return 403;
 	}
+	if (message.includes("domain is not verified") || message.startsWith("Sending is not set up")) return 422;
 	return 500;
 }
