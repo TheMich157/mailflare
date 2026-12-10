@@ -1,4 +1,9 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+
+const statePath = process.env.MAILFLARE_TEST_STATE_PATH ?? join(tmpdir(), "mailflare-playwright-state");
+process.env.MAILFLARE_TEST_STATE_PATH = statePath;
 
 export default defineConfig({
 	testDir: "./tests/e2e",
@@ -18,7 +23,7 @@ export default defineConfig({
 				url: "http://localhost:3000/login",
 				env: {
 					...process.env,
-					MAILFLARE_ALLOW_SEED: "1",
+					MAILFLARE_TEST_STATE_PATH: statePath,
 					APP_URL: "http://localhost:3000",
 					NODE_ENV: "development",
 				},

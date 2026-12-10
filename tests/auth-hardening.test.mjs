@@ -5,29 +5,12 @@ import { loadApp } from "./helpers/real-db.mjs";
 const { app, newDatabase } = await loadApp("auth-hardening", `
 	export { GET as setupStatus } from "./src/app/api/setup/status/route.ts";
 	export { listCompanyDirectory, updateDirectoryMeta } from "./src/lib/company/directory.ts";
-	export { isSeedAllowed } from "./src/lib/seed-access.ts";
 	export { turnstileRequired, verifyTurnstileToken, warnTurnstileConfiguration } from "./src/lib/auth/turnstile.ts";
 	export { resolveProxiedClientIp, trustReverseProxy, trustedProxyHops, clientIpFromForwarded } from "./src/lib/http/forwarded.ts";
 	export { POST as mintKey } from "./src/app/api/accounts/[id]/flectar-key/route.ts";
 	export { createSession } from "./src/lib/auth/session.ts";
 	export { createStepUpGrant } from "./src/lib/auth/webauthn/grants.ts";
 `);
-
-test("demo seeding needs an explicit local flag and refuses every deployed configuration", () => {
-	const local = { MAILFLARE_ALLOW_SEED: "1", NODE_ENV: "development", APP_URL: "http://localhost:3000" };
-	assert.equal(app.isSeedAllowed(local), true);
-	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: "test", APP_URL: undefined }), true);
-	assert.equal(app.isSeedAllowed({ ...local, APP_URL: "http://127.0.0.1:3000" }), true);
-	assert.equal(app.isSeedAllowed({ NODE_ENV: "development" }), false);
-	assert.equal(app.isSeedAllowed({ NODE_ENV: "test" }), false);
-	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: "production" }), false);
-	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: undefined }), false);
-	assert.equal(app.isSeedAllowed({}), false);
-	assert.equal(app.isSeedAllowed({ ...local, RAILWAY_ENVIRONMENT: "production" }), false);
-	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: "test", RAILWAY_PROJECT_ID: "proj" }), false);
-	assert.equal(app.isSeedAllowed({ ...local, APP_URL: "https://mail.clipsyncloud.com" }), false);
-	assert.equal(app.isSeedAllowed({ ...local, APP_URL: "not a url" }), false);
-});
 
 test("Turnstile stays off when neither key is set, and fails closed only for a site key without a secret", async () => {
 	const request = new Request("https://mailflare.test/api/auth/login", { method: "POST" });

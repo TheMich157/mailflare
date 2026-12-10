@@ -100,8 +100,8 @@ Email lets users exchange messages and content, so answer yes there.
 
 **Search terms:** email, mail client, calendar, contacts, IMAP, Outlook, Gmail.
 
-**Screenshots:** `resources/screenshots/frameless/windows-light.png` and
-`windows-dark.png` show the app with Windows window controls.
+**Screenshots:** capture the welcome screen and an empty mailbox on Windows.
+Do not submit images of sample mail.
 
 **Notes for certification:** testers need an email account to get past the
 welcome screen. Create a mailbox for the review, and put its address,

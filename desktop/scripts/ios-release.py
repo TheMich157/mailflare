@@ -173,8 +173,11 @@ def source(ipa: Path, version: str, repository: str, date: str) -> dict:
     for device, names in SCREENSHOTS.items():
         screenshots[device] = []
         for name in names:
+            path = ROOT / "resources/screenshots" / name
+            if not path.is_file():
+                continue
             # AltStore needs the size of iPad screenshots and uses it for the rest.
-            width, height = png_size(ROOT / "resources/screenshots" / name)
+            width, height = png_size(path)
             screenshots[device].append({"imageURL": f"{files}/resources/screenshots/{name}", "width": width, "height": height})
     app = {
         "name": "Flectar Mail",

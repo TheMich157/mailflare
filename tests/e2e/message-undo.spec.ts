@@ -1,22 +1,20 @@
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
+import { e2eAccount, ensureLocalAccount } from "./local-account.mjs";
 
-const EMAIL = "admin@example.com";
-const PASSWORD = "demo-password-change-me";
+const EMAIL = e2eAccount.email;
+const PASSWORD = e2eAccount.password;
 
 async function prepareDatabase(request: APIRequestContext) {
 	const response = await request.post("/api/setup/prepare");
-	// A configured installation answers 403. A local dev server without
-	// Cloudflare API credentials answers 503 even after the D1 migrations have
-	// been applied; the seed call below still proves the schema is usable.
-	if (response.status() === 403 || response.status() === 503) return;
+	// A configured installation answers 403. The local account helper needs the
+	// schema this route applies, so any other status fails the run.
+	if (response.status() === 403) return;
 	const body = await response.json().catch(() => null);
 	expect(response.ok(), `POST /api/setup/prepare returned ${response.status()}: ${JSON.stringify(body)}`).toBe(true);
 }
 
-async function resetDemo(request: APIRequestContext) {
-	const response = await request.post("/api/seed?reset=1");
-	const body = await response.json().catch(() => null);
-	expect(response.ok(), `POST /api/seed?reset=1 returned ${response.status()}: ${JSON.stringify(body)}`).toBe(true);
+function resetAccount() {
+	ensureLocalAccount();
 }
 
 async function login(page: Page) {
@@ -32,8 +30,8 @@ test.beforeAll(async ({ request }) => {
 	await prepareDatabase(request);
 });
 
-test.afterEach(async ({ request }) => {
-	await resetDemo(request);
+test.afterEach(async () => {
+	resetAccount();
 });
 
 /**
@@ -43,7 +41,7 @@ test.afterEach(async ({ request }) => {
  * server's pre-undo value back over it.
  */
 test("row read undo is optimistic while the undo request is pending", async ({ page }) => {
-	await resetDemo(page.request);
+	await resetAccount();
 	await login(page);
 	await page.goto("/inbox");
 
@@ -100,7 +98,7 @@ test("row read undo is optimistic while the undo request is pending", async ({ p
  * second read on the same message.
  */
 test("a row read still works after the previous undo settled", async ({ page }) => {
-	await resetDemo(page.request);
+	await resetAccount();
 	await login(page);
 	await page.goto("/inbox");
 
@@ -132,7 +130,7 @@ test("a row read still works after the previous undo settled", async ({ page }) 
  * detail cache must stay usable for a later star action.
  */
 test("reader star undo is optimistic while held and a later star still works", async ({ page }) => {
-	await resetDemo(page.request);
+	await resetAccount();
 	await login(page);
 	await page.goto("/inbox");
 
@@ -191,7 +189,7 @@ test("reader star undo is optimistic while held and a later star still works", a
  * optimistic read=true after the server authoritatively reports unread.
  */
 test("a failed undo accepts the authoritative unread reader state", async ({ page }) => {
-	await resetDemo(page.request);
+	await resetAccount();
 	await login(page);
 	await page.goto("/inbox");
 
