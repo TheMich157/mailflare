@@ -242,3 +242,21 @@ test("email pagination does not skip messages that share a created_at second", a
 	} while (cursor);
 	assert.deepEqual(ids, ["tie-c", "tie-b", "tie-a", "email-3", "email-2", "email-1"]);
 });
+
+test("chat reads stay inside the caller's own access and sending waits for confirmation", async (t) => {
+	const context = await paginationContext(t);
+	await assert.rejects(runEmailTool(context, "get_email", { emailId: "private-draft" }), /Message not found/);
+	await assert.rejects(runEmailTool(context, "get_email", { emailId: "foreign-email" }), /Message not found/);
+	context.env.DB.db.exec("UPDATE messages SET thread_id = 'shared-thread' WHERE id IN ('email-1', 'private-draft')");
+	const thread = await runEmailTool(context, "get_thread", { emailId: "email-1" });
+	assert.deepEqual(thread.emails.map((email) => email.id), ["email-1"]);
+	const found = await runEmailTool(context, "search_emails", { query: "subject:\"Other user draft\"", limit: 20 });
+	assert.equal(found.emails.some((email) => email.id === "private-draft" || email.id === "foreign-email"), false);
+	const draft = await runEmailTool(context, "draft_email", { to: "someone@example.net", subject: "Hello", body: "A note for the recipient." });
+	const review = await runEmailTool(context, "review_draft_send", { draftId: draft.draftId, expectedRevision: 1 });
+	assert.equal(review.status, "pending_approval");
+	assert.match(review.reviewUrl, /^\/agent\/review\//);
+	assert.equal(context.env.DB.db.prepare("SELECT status FROM messages WHERE id = ?").get(draft.draftId).status, "draft");
+	assert.equal(context.env.DB.db.prepare("SELECT status FROM agent_send_approvals WHERE draft_id = ?").get(draft.draftId).status, "pending");
+	assert.equal(context.env.DB.db.prepare("SELECT count(*) AS count FROM messages WHERE status = 'sent'").get().count, 0);
+});

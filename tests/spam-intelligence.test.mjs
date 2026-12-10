@@ -43,6 +43,7 @@ test("SES verdicts drive authentication signals and outrank headers in the messa
 	assert.deepEqual(ids(signals), ["dkim_failed", "dmarc_failed", "provider_spam_verdict", "spf_passed"]);
 	assert.deepEqual(ids(spam.analyzeAuthentication({ "authentication-results": "attacker.example; dmarc=pass" })), []);
 	assert.deepEqual(ids(spam.analyzeAuthentication(forged, { spf: undefined })), ["dkim_passed", "dmarc_passed", "spf_passed"]);
+	assert.deepEqual(ids(spam.analyzeAuthentication(forged, { spf: "none", dkim: "none", dmarc: "none" })), []);
 });
 
 test("the SES notification carries its verdicts and keeps the topmost of repeated headers", () => {

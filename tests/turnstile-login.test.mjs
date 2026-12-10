@@ -66,7 +66,7 @@ test("no Turnstile configured => login still works", async (t) => {
 	const password = "correct horse battery";
 	database.db.prepare("INSERT INTO users (id, email, password_hash, name, role, is_primary_admin, created_at) VALUES ('owner', 'owner@clipsyncloud.com', ?, 'Owner', 'admin', 1, 1)")
 		.run(hashPassword(password));
-	globalThis.__mailflareNodeEnv = { DB: database, MAILFLARE_RUNTIME: "node" };
+	globalThis.__mailflareNodeEnv = { DB: database, MAILFLARE_RUNTIME: "node", LOGIN_RATE_LIMIT: { limit: async () => ({ success: true }) } };
 	process.env.NODE_ENV = "production";
 	process.env.RAILWAY_ENVIRONMENT = "production";
 	process.env.RAILWAY_PROJECT_ID = "railway-project";

@@ -9,11 +9,14 @@
  * except according to those terms.
  */
 
-use std::{pin::Pin, sync::Arc};
+use std::pin::Pin;
+#[cfg(debug_assertions)]
+use std::sync::Arc;
 
 use ahash::AHashMap;
 use futures_util::{stream::SplitSink, SinkExt, Stream, StreamExt};
 use reqwest::header::SEC_WEBSOCKET_PROTOCOL;
+#[cfg(debug_assertions)]
 use rustls::{
     client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
     ClientConfig, SignatureScheme,
@@ -22,8 +25,10 @@ use serde::{Deserialize, Serialize};
 use tokio::net::TcpStream;
 use tokio_tungstenite::{
     tungstenite::{client::IntoClientRequest, Message},
-    Connector, MaybeTlsStream, WebSocketStream,
+    MaybeTlsStream, WebSocketStream,
 };
+#[cfg(debug_assertions)]
+use tokio_tungstenite::Connector;
 
 use crate::{
     client::Client,
@@ -160,10 +165,14 @@ pub struct WsStream {
     req_id: usize,
 }
 
+/// Accepts any certificate. Compiled only into debug builds, so a release
+/// binary has no path that can turn verification off for the websocket.
+#[cfg(debug_assertions)]
 #[doc(hidden)]
 #[derive(Debug)]
 struct DummyVerifier;
 
+#[cfg(debug_assertions)]
 impl ServerCertVerifier for DummyVerifier {
     fn verify_server_cert(
         &self,
@@ -232,7 +241,8 @@ impl Client {
             .headers_mut()
             .insert(SEC_WEBSOCKET_PROTOCOL, "jmap".parse().unwrap());
 
-        let (stream, _) = if self.accept_invalid_certs & capabilities.url().starts_with("wss") {
+        #[cfg(debug_assertions)]
+        let (stream, _) = if self.accept_invalid_certs && capabilities.url().starts_with("wss") {
             tokio_tungstenite::connect_async_tls_with_config(
                 request,
                 None,
@@ -249,6 +259,8 @@ impl Client {
         } else {
             tokio_tungstenite::connect_async(request).await?
         };
+        #[cfg(not(debug_assertions))]
+        let (stream, _) = tokio_tungstenite::connect_async(request).await?;
         let (tx, mut rx) = stream.split();
 
         *self.ws.lock().await = WsStream { tx, req_id: 0 }.into();

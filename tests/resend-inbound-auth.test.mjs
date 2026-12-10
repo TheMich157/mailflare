@@ -110,5 +110,23 @@ test("a missing Resend authentication object does not invent a pass from the raw
 	assert.equal(response.status, 200);
 	const latest = globalThis.__resendIntake.at(-1);
 	assert.equal(globalThis.__resendIntake.length, before + 1);
-	assert.equal(latest.verdicts, undefined);
+	assert.deepEqual(latest.verdicts, { spf: "none", dkim: "none", dmarc: "none" });
+});
+
+test("a Resend authentication object with no usable status is unverified", async () => {
+	globalThis.__resendSecret = secret;
+	globalThis.__resendEnv = { BUCKET: bucket };
+	globalThis.__resendRaw = new TextEncoder().encode("Authentication-Results: amazonses.com; dmarc=pass\r\n\r\nHi").buffer;
+	globalThis.__resendEmail = {
+		from: "person@example.com",
+		to: ["me@example.com"],
+		raw: { download_url: "https://resend.example/raw" },
+		authentication: { spf: { status: "pass; dmarc=pass" } },
+	};
+	globalThis.__resendIntake ??= [];
+	const before = globalThis.__resendIntake.length;
+	const response = await POST(signed(JSON.stringify({ type: "email.received", data: { email_id: "em_3" } }), "msg_3"));
+	assert.equal(response.status, 200);
+	assert.equal(globalThis.__resendIntake.length, before + 1);
+	assert.deepEqual(globalThis.__resendIntake.at(-1).verdicts, { spf: "none", dkim: "none", dmarc: "none" });
 });

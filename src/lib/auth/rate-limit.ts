@@ -10,26 +10,29 @@ function clientRateLimitKey(request: Request): string {
 	return getClientIp(request) ?? "unknown";
 }
 
+function refused(reason: string, error?: unknown): false {
+	console.warn(reason, error);
+	return false;
+}
+
 /** Mobile sign-ins have their own, stricter budget (they skip Turnstile). */
 export async function allowDeviceLoginAttempt(env: CloudflareEnv, request: Request): Promise<boolean> {
 	const limiter = env.DEVICE_LOGIN_RATE_LIMIT ?? env.LOGIN_RATE_LIMIT;
-	if (!limiter) return true;
+	if (!limiter) return refused("Device login rate limiter is not configured");
 	try {
 		return (await limiter.limit({ key: `device:${clientRateLimitKey(request)}` })).success;
 	} catch (error) {
-		console.warn("Device login rate limiter unavailable", error);
-		return false;
+		return refused("Device login rate limiter unavailable", error);
 	}
 }
 
 /** Public booking submissions send mail from the host's address, so they get a per-client budget of their own. */
 export async function allowBookingAttempt(env: CloudflareEnv, request: Request): Promise<boolean> {
-	if (!env.LOGIN_RATE_LIMIT) return true;
+	if (!env.LOGIN_RATE_LIMIT) return refused("Booking rate limiter is not configured");
 	try {
 		return (await env.LOGIN_RATE_LIMIT.limit({ key: `booking:${clientRateLimitKey(request)}` })).success;
 	} catch (error) {
-		console.warn("Booking rate limiter unavailable", error);
-		return true;
+		return refused("Booking rate limiter unavailable", error);
 	}
 }
 
@@ -38,24 +41,22 @@ export async function allowBookingAttempt(env: CloudflareEnv, request: Request):
  * The IP budget alone does not stop a guess spread across many addresses.
  */
 export async function allowAccountLoginAttempt(env: CloudflareEnv, email: string): Promise<boolean> {
-	if (!env.LOGIN_RATE_LIMIT) return true;
+	if (!env.LOGIN_RATE_LIMIT) return refused("Account login rate limiter is not configured");
 	const account = email.trim().toLowerCase();
 	if (!account) return true;
 	try {
 		return (await env.LOGIN_RATE_LIMIT.limit({ key: `acct:${account}` })).success;
 	} catch (error) {
-		console.warn("Account login rate limiter unavailable", error);
-		return false;
+		return refused("Account login rate limiter unavailable", error);
 	}
 }
 
 export async function allowLoginAttempt(env: CloudflareEnv, request: Request): Promise<boolean> {
-	if (!env.LOGIN_RATE_LIMIT) return true;
+	if (!env.LOGIN_RATE_LIMIT) return refused("Login rate limiter is not configured");
 	try {
 		const outcome = await env.LOGIN_RATE_LIMIT.limit({ key: clientRateLimitKey(request) });
 		return outcome.success;
 	} catch (error) {
-		console.warn("Login rate limiter unavailable", error);
-		return false;
+		return refused("Login rate limiter unavailable", error);
 	}
 }

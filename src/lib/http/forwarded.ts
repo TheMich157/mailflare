@@ -22,3 +22,25 @@ export function forwardedHop(value: string | string[] | null | undefined): strin
 	const raw = Array.isArray(value) ? value.at(-1) : value;
 	return raw?.split(",").map((part) => part.trim()).filter(Boolean).at(-1);
 }
+
+/**
+ * The client address a login or reset limit should use.
+ * With a trusted proxy, the hop that proxy appended to X-Forwarded-For wins;
+ * X-Real-IP is only a fallback when that header is absent. Otherwise the
+ * socket address is the only value a direct client cannot forge.
+ */
+export function resolveProxiedClientIp(input: {
+	trustProxy: boolean;
+	forwardedFor?: string | string[] | null;
+	realIp?: string | string[] | null;
+	socketAddress?: string | null;
+}): string | null {
+	if (input.trustProxy) {
+		const hop = forwardedHop(input.forwardedFor);
+		if (hop) return hop;
+		const real = (Array.isArray(input.realIp) ? input.realIp[0] : input.realIp)?.split(",")[0]?.trim();
+		if (real) return real;
+	}
+	const socket = input.socketAddress?.trim();
+	return socket || null;
+}

@@ -1,19 +1,25 @@
 import { readFile } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
 
-/** A fixed-window limiter with the `RateLimit` binding's shape. */
+/** A fixed-window limiter with the `RateLimit` binding's shape. Any failure refuses the attempt. */
 export function openRateLimiter(limit: number, periodSeconds: number): RateLimit {
 	const windows = new Map<string, { count: number; resetAt: number }>();
 	return {
 		async limit({ key }: { key: string }) {
-			const now = Date.now();
-			const current = windows.get(key);
-			if (!current || current.resetAt <= now) {
-				windows.set(key, { count: 1, resetAt: now + periodSeconds * 1000 });
-				return { success: true };
+			try {
+				if (typeof key !== "string" || !key.trim() || !Number.isFinite(limit) || limit < 1) return { success: false };
+				const now = Date.now();
+				const current = windows.get(key);
+				if (!current || current.resetAt <= now) {
+					windows.set(key, { count: 1, resetAt: now + periodSeconds * 1000 });
+					return { success: true };
+				}
+				current.count += 1;
+				return { success: current.count <= limit };
+			} catch (error) {
+				console.warn("In-memory rate limiter failed closed", error);
+				return { success: false };
 			}
-			current.count += 1;
-			return { success: current.count <= limit };
 		},
 	} as unknown as RateLimit;
 }

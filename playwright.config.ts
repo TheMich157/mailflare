@@ -16,6 +16,12 @@ export default defineConfig({
 		: {
 				command: "npm run dev -- --strictPort",
 				url: "http://localhost:3000/login",
+				env: {
+					...process.env,
+					MAILFLARE_ALLOW_SEED: "1",
+					APP_URL: "http://localhost:3000",
+					NODE_ENV: "development",
+				},
 				// Use PLAYWRIGHT_BASE_URL explicitly when targeting an existing dev server.
 				reuseExistingServer: false,
 				timeout: 180_000,

@@ -21,7 +21,7 @@ import { applyMigrations } from "./runtime/migrate";
 import { startScheduler } from "./runtime/scheduler";
 import { startSmtpListener } from "./runtime/smtp";
 import { warnTurnstileConfiguration } from "@/lib/auth/turnstile";
-import { forwardedHop, trustReverseProxy } from "@/lib/http/forwarded";
+import { forwardedHop, resolveProxiedClientIp, trustReverseProxy } from "@/lib/http/forwarded";
 
 /**
  * Port 25 is why a host such as Railway starts the container as root. The
@@ -91,14 +91,15 @@ async function main() {
 		// re-serialized headers, so stamp the resolved IP into a private header
 		// after removing every client-supplied forwarding header — otherwise a
 		// direct attacker could rotate them to dodge the login rate limiter.
-		const forwarded = request.headers["x-forwarded-for"];
-		const hops = (Array.isArray(forwarded) ? forwarded.at(-1) : forwarded)
-			?.split(",")
-			.map((hop) => hop.trim())
-			.filter(Boolean) ?? [];
-		const clientIp = (trustProxy ? hops.at(-1) : undefined) ?? request.socket.remoteAddress;
+		const clientIp = resolveProxiedClientIp({
+			trustProxy,
+			forwardedFor: request.headers["x-forwarded-for"],
+			realIp: request.headers["x-real-ip"],
+			socketAddress: request.socket.remoteAddress,
+		});
 		delete request.headers["cf-connecting-ip"];
 		delete request.headers["x-forwarded-for"];
+		delete request.headers["x-real-ip"];
 		delete request.headers["x-mailflare-client-ip"];
 		if (clientIp) request.headers["x-mailflare-client-ip"] = clientIp;
 		// Keep only the hop this proxy appended. A client can prepend its own

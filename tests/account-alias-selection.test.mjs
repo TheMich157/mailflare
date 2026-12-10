@@ -65,7 +65,7 @@ async function fixture(t, { rules = [], failAddress, slowAddress } = {}) {
 	`);
 	database.db.prepare("INSERT INTO api_keys (id, user_id, name, prefix, key_hash, key_sha256, scopes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
 		.run("key", "admin", "Test", key.prefix, key.hash, key.sha256, '["accounts"]', 1);
-	const env = { DB: database, CF_TOKEN: "test-only", MAILFLARE_RUNTIME: "node" };
+	const env = { DB: database, CF_TOKEN: "test-only", MAILFLARE_RUNTIME: "node", LOGIN_RATE_LIMIT: { limit: async () => ({ success: true }) } };
 	globalThis.__mailflareNodeEnv = env;
 	t.after(() => { delete globalThis.__mailflareNodeEnv; });
 	const session = await createSession(env, "admin");

@@ -7,19 +7,26 @@ const { app, newDatabase } = await loadApp("auth-hardening", `
 	export { listCompanyDirectory, updateDirectoryMeta } from "./src/lib/company/directory.ts";
 	export { isSeedAllowed } from "./src/lib/seed-access.ts";
 	export { turnstileRequired, verifyTurnstileToken, warnTurnstileConfiguration } from "./src/lib/auth/turnstile.ts";
-	export { trustReverseProxy } from "./src/lib/http/forwarded.ts";
+	export { resolveProxiedClientIp, trustReverseProxy } from "./src/lib/http/forwarded.ts";
 	export { POST as mintKey } from "./src/app/api/accounts/[id]/flectar-key/route.ts";
 	export { createSession } from "./src/lib/auth/session.ts";
 	export { createStepUpGrant } from "./src/lib/auth/webauthn/grants.ts";
 `);
 
-test("demo seeding is refused outside development and test, including on Railway", () => {
-	assert.equal(app.isSeedAllowed({ NODE_ENV: "development" }), true);
-	assert.equal(app.isSeedAllowed({ NODE_ENV: "test" }), true);
-	assert.equal(app.isSeedAllowed({ NODE_ENV: "production" }), false);
+test("demo seeding needs an explicit local flag and refuses every deployed configuration", () => {
+	const local = { MAILFLARE_ALLOW_SEED: "1", NODE_ENV: "development", APP_URL: "http://localhost:3000" };
+	assert.equal(app.isSeedAllowed(local), true);
+	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: "test", APP_URL: undefined }), true);
+	assert.equal(app.isSeedAllowed({ ...local, APP_URL: "http://127.0.0.1:3000" }), true);
+	assert.equal(app.isSeedAllowed({ NODE_ENV: "development" }), false);
+	assert.equal(app.isSeedAllowed({ NODE_ENV: "test" }), false);
+	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: "production" }), false);
+	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: undefined }), false);
 	assert.equal(app.isSeedAllowed({}), false);
-	assert.equal(app.isSeedAllowed({ NODE_ENV: "development", RAILWAY_ENVIRONMENT: "production" }), false);
-	assert.equal(app.isSeedAllowed({ NODE_ENV: "test", RAILWAY_PROJECT_ID: "proj" }), false);
+	assert.equal(app.isSeedAllowed({ ...local, RAILWAY_ENVIRONMENT: "production" }), false);
+	assert.equal(app.isSeedAllowed({ ...local, NODE_ENV: "test", RAILWAY_PROJECT_ID: "proj" }), false);
+	assert.equal(app.isSeedAllowed({ ...local, APP_URL: "https://mail.clipsyncloud.com" }), false);
+	assert.equal(app.isSeedAllowed({ ...local, APP_URL: "not a url" }), false);
 });
 
 test("Turnstile stays off when neither key is set, and fails closed only for a site key without a secret", async () => {
@@ -72,6 +79,16 @@ test("Railway's proxy is trusted unless TRUST_PROXY explicitly turns it off", ()
 		assert.equal(app.trustReverseProxy("false"), false);
 		delete process.env.RAILWAY_ENVIRONMENT;
 		assert.equal(app.trustReverseProxy("1"), true);
+		const spoofed = {
+			trustProxy: true,
+			forwardedFor: "9.9.9.9, 203.0.113.8",
+			realIp: "198.51.100.4",
+			socketAddress: "10.0.0.1",
+		};
+		assert.equal(app.resolveProxiedClientIp(spoofed), "203.0.113.8");
+		assert.equal(app.resolveProxiedClientIp({ ...spoofed, trustProxy: false }), "10.0.0.1");
+		assert.equal(app.resolveProxiedClientIp({ ...spoofed, forwardedFor: undefined }), "198.51.100.4");
+		assert.equal(app.resolveProxiedClientIp({ trustProxy: true, socketAddress: "10.0.0.1" }), "10.0.0.1");
 	} finally {
 		for (const [key, value] of Object.entries(previous)) {
 			if (value === undefined) delete process.env[key];
