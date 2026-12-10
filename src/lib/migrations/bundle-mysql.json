@@ -554,6 +554,15 @@
         "ALTER TABLE `users` ADD COLUMN `primary_admin_slot` tinyint AS (CASE WHEN `is_primary_admin` THEN 1 ELSE NULL END) STORED;",
         "CREATE UNIQUE INDEX `users_one_primary_admin_idx` ON `users` (`primary_admin_slot`);"
       ]
+    },
+    {
+      "name": "0029_imap_message_uids.sql",
+      "statements": [
+        "CREATE TABLE `imap_message_uids` (\n\t`id` varchar(191) NOT NULL,\n\t`scope` varchar(191) NOT NULL,\n\t`message_id` varchar(191) NOT NULL,\n\t`uid` bigint NOT NULL,\n\tCONSTRAINT `imap_message_uids_id` PRIMARY KEY(`id`)\n);",
+        "ALTER TABLE `imap_message_uids` ADD CONSTRAINT `imap_message_uids_message_id_messages_id_fk` FOREIGN KEY (`message_id`) REFERENCES `messages`(`id`) ON DELETE cascade ON UPDATE no action;",
+        "CREATE UNIQUE INDEX `imap_message_uids_scope_message_idx` ON `imap_message_uids` (`scope`, `message_id`);",
+        "CREATE UNIQUE INDEX `imap_message_uids_scope_uid_idx` ON `imap_message_uids` (`scope`, `uid`);"
+      ]
     }
   ]
 }

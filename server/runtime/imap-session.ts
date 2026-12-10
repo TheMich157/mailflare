@@ -10,12 +10,14 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export type ImapMessage = {
 	uid: number;
 	id: string;
+	writable: boolean;
 	flags: string[];
 	date: Date;
 	subject: string | null;
 	from: string | null;
 	to: string | null;
 	cc: string | null;
+	text: string | null;
 	messageId: string | null;
 	inReplyTo: string | null;
 	raw: () => Promise<Uint8Array>;
@@ -24,9 +26,9 @@ export type ImapMessage = {
 export type ImapBackend = {
 	authenticate(username: string, password: string, ip: string): Promise<MailClientAccount | null>;
 	list(account: MailClientAccount): Promise<Array<{ name: string; attributes: string[] }>>;
-	open(account: MailClientAccount, mailbox: string): Promise<{ uidValidity: number; uidNext: number; messages: ImapMessage[] } | null>;
-	storeFlags(account: MailClientAccount, id: string, flags: { seen: boolean; flagged: boolean }): Promise<void>;
-	expunge(account: MailClientAccount, mailbox: string, ids: string[]): Promise<void>;
+	open(account: MailClientAccount, mailbox: string): Promise<{ uidValidity: number; uidNext: number; writable: boolean; messages: ImapMessage[] } | null>;
+	storeFlags(account: MailClientAccount, id: string, flags: { seen: boolean; flagged: boolean }): Promise<boolean>;
+	expunge(account: MailClientAccount, mailbox: string, ids: string[]): Promise<string[]>;
 	append(account: MailClientAccount, mailbox: string, raw: Uint8Array, flags: string[]): Promise<number | null>;
 };
 
@@ -35,6 +37,7 @@ export type ImapTlsMaterial = { key: Buffer; cert: Buffer };
 type Selected = {
 	name: string;
 	readOnly: boolean;
+	writable: boolean;
 	uidValidity: number;
 	uidNext: number;
 	messages: ImapMessage[];
@@ -439,9 +442,9 @@ export function serveImapConnection(
 				done(tag, "NO [TRYCREATE] No such mailbox");
 				return;
 			}
-			selected = { name, readOnly: verb === "EXAMINE", ...opened };
-			send(`* ${opened.messages.length} EXISTS\r\n* 0 RECENT\r\n* FLAGS (\\Seen \\Answered \\Flagged \\Deleted \\Draft)\r\n* OK [PERMANENTFLAGS (\\Seen \\Flagged \\Deleted)] Flags\r\n* OK [UIDVALIDITY ${opened.uidValidity}] UIDs\r\n* OK [UIDNEXT ${opened.uidNext}] Next\r\n`);
-			done(tag, `OK [${verb === "EXAMINE" ? "READ-ONLY" : "READ-WRITE"}] ${verb} completed`);
+			selected = { name, readOnly: verb === "EXAMINE" || !opened.writable, ...opened };
+			send(`* ${opened.messages.length} EXISTS\r\n* 0 RECENT\r\n* FLAGS (\\Seen \\Answered \\Flagged \\Deleted \\Draft)\r\n* OK [PERMANENTFLAGS (\\Seen \\Flagged)] Flags\r\n* OK [UIDVALIDITY ${opened.uidValidity}] UIDs\r\n* OK [UIDNEXT ${opened.uidNext}] Next\r\n`);
+			done(tag, `OK [${selected.readOnly ? "READ-ONLY" : "READ-WRITE"}] ${verb} completed`);
 			return;
 		}
 		if (verb === "CLOSE") {
@@ -512,11 +515,11 @@ export function serveImapConnection(
 	}
 
 	async function expungeDeleted(box: Selected) {
-		const doomed = box.messages.filter((message) => message.flags.includes("\\Deleted"));
+		const doomed = box.messages.filter((message) => message.flags.includes("\\Deleted") && message.writable);
 		if (!doomed.length || !account) return;
-		await backend.expunge(account, box.name, doomed.map((message) => message.id));
+		const removed = new Set(await backend.expunge(account, box.name, doomed.map((message) => message.id)));
 		for (let index = box.messages.length - 1; index >= 0; index -= 1) {
-			if (!box.messages[index].flags.includes("\\Deleted")) continue;
+			if (!removed.has(box.messages[index].id)) continue;
 			box.messages.splice(index, 1);
 			send(`* ${index + 1} EXPUNGE\r\n`);
 		}
@@ -559,7 +562,7 @@ export function serveImapConnection(
 					add(`${label} {${bytes.byteLength}}`);
 					parts.push(Buffer.from("\r\n"));
 					parts.push(bytes);
-					if (!peek && !message.flags.includes("\\Seen")) {
+					if (!peek && message.writable && !message.flags.includes("\\Seen")) {
 						message.flags.push("\\Seen");
 						if (account) await backend.storeFlags(account, message.id, flagRecord(message.flags));
 					}
@@ -587,22 +590,32 @@ export function serveImapConnection(
 		const seqs = parseSequence(match[1], box.messages, uidMode);
 		for (const seq of seqs) {
 			const message = box.messages[seq - 1];
+			if (!message.writable) {
+				if (!silent) send(`* ${seq} FETCH (FLAGS (${message.flags.join(" ")}) UID ${message.uid})\r\n`);
+				continue;
+			}
+			const previous = message.flags;
 			const next = new Set(mode === "FLAGS" ? [] : message.flags);
 			if (mode === "FLAGS" || mode === "+FLAGS") for (const flag of flags) next.add(flag);
 			if (mode === "-FLAGS") for (const flag of flags) next.delete(flag);
 			message.flags = [...next];
-			await backend.storeFlags(account, message.id, flagRecord(message.flags));
+			const stored = await backend.storeFlags(account, message.id, flagRecord(message.flags));
+			if (!stored) message.flags = previous;
 			if (!silent) send(`* ${seq} FETCH (FLAGS (${message.flags.join(" ")}) UID ${message.uid})\r\n`);
 		}
 		done(tag, "OK STORE completed");
 	}
 
 	function searchCommand(tag: string, box: Selected, rest: string, uidMode: boolean) {
-		let tokens = rest.trim() ? rest.trim().split(/\s+/) : ["ALL"];
-		if (tokens[0]?.toUpperCase() === "CHARSET") tokens = tokens.slice(2);
+		const tokens = searchTokens(rest);
 		const hits: number[] = [];
 		for (let seq = 1; seq <= box.messages.length; seq += 1) {
-			if (matches(box, box.messages[seq - 1], seq, tokens, uidMode)) hits.push(uidMode ? box.messages[seq - 1].uid : seq);
+			const match = evaluateImapSearch(box.messages, box.messages[seq - 1], seq, tokens, uidMode);
+			if (match === "bad") {
+				done(tag, "BAD Unsupported search key");
+				return;
+			}
+			if (match) hits.push(uidMode ? box.messages[seq - 1].uid : seq);
 		}
 		send(`* SEARCH${hits.map((hit) => ` ${hit}`).join("")}\r\n`);
 		done(tag, "OK SEARCH completed");
@@ -722,18 +735,47 @@ function decode64(value: string): string {
 	}
 }
 
-function matches(box: Selected, message: ImapMessage, seq: number, tokens: string[], uidMode: boolean): boolean {
+function searchTokens(rest: string): string[] {
+	const tokens = tokenize(rest).flatMap((token) => token.split(/(?=[()])|(?<=[()])/)).map((token) => token.trim()).filter((token) => token && token !== "(" && token !== ")");
+	if (tokens[0]?.toUpperCase() === "CHARSET") return tokens.slice(2);
+	return tokens.length ? tokens : ["ALL"];
+}
+
+const SEARCH_TEXT = new Set(["FROM", "TO", "CC", "BCC", "SUBJECT", "BODY", "TEXT"]);
+
+function searchText(message: ImapMessage, key: string): string {
+	if (key === "FROM") return message.from ?? "";
+	if (key === "TO") return message.to ?? "";
+	if (key === "CC" || key === "BCC") return message.cc ?? "";
+	if (key === "SUBJECT") return message.subject ?? "";
+	if (key === "BODY") return message.text ?? "";
+	return [message.from, message.to, message.cc, message.subject, message.text, message.messageId].filter(Boolean).join("\n");
+}
+
+/**
+ * One message against an IMAP search. An unsupported key is `"bad"` so the
+ * command fails instead of matching every message.
+ */
+export function evaluateImapSearch(messages: ImapMessage[], message: ImapMessage, seq: number, tokens: string[], uidMode: boolean): boolean | "bad" {
 	const flags = new Set(message.flags.map((flag) => flag.toUpperCase()));
+	const contains = (key: string, value: string) => searchText(message, key).toLowerCase().includes(value.toLowerCase());
 	for (let index = 0; index < tokens.length; index += 1) {
 		const token = tokens[index].toUpperCase();
-		if (token === "ALL") continue;
+		if (token === "ALL" || token === "OLD") continue;
+		if (token === "OR" || token === "NOT" || token === "HEADER" || token === "LARGER" || token === "SMALLER") return "bad";
 		if (token === "SEEN" && !flags.has("\\SEEN")) return false;
 		else if (token === "UNSEEN" && flags.has("\\SEEN")) return false;
 		else if (token === "FLAGGED" && !flags.has("\\FLAGGED")) return false;
 		else if (token === "UNFLAGGED" && flags.has("\\FLAGGED")) return false;
 		else if (token === "DELETED" && !flags.has("\\DELETED")) return false;
 		else if (token === "UNDELETED" && flags.has("\\DELETED")) return false;
-		else if (token === "SINCE" || token === "BEFORE" || token === "ON") {
+		else if (token === "NEW" || token === "RECENT") return false;
+		else if (SEARCH_TEXT.has(token)) {
+			const value = tokens[index + 1];
+			if (value === undefined) return "bad";
+			index += 1;
+			if (!contains(token, value)) return false;
+		} else if (token === "SINCE" || token === "BEFORE" || token === "ON") {
 			const parsed = Date.parse(tokens[index + 1] ?? "");
 			index += 1;
 			if (Number.isNaN(parsed)) return false;
@@ -742,9 +784,9 @@ function matches(box: Selected, message: ImapMessage, seq: number, tokens: strin
 			if (token === "BEFORE" && day >= parsed) return false;
 			if (token === "ON" && new Date(day).toDateString() !== new Date(parsed).toDateString()) return false;
 		} else if (/^[0-9:*]+$/.test(token)) {
-			const seqs = parseSequence(token, box.messages, uidMode);
+			const seqs = parseSequence(token, messages, uidMode);
 			if (!seqs.includes(seq)) return false;
-		}
+		} else return "bad";
 	}
 	return true;
 }
