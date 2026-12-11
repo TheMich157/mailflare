@@ -1,5 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
-import { messageAttachments, messages } from "@/db/schema";
+import { driveItems, messageAttachments, messages, users } from "@/db/schema";
+import { getDriveRole } from "@/lib/drive/access";
+import { driveObjectKey } from "@/lib/drive/utils";
 import { isOthersDraft } from "@/lib/email/draft-access";
 import { newId } from "@/lib/ids";
 import { LIMITS } from "./constants";
@@ -16,15 +18,15 @@ function uploadKey(ctx: JmapContext, uploadId: string): string {
 	return `${UPLOAD_PREFIX}/${ctx.auth.userId}/${uploadId}`;
 }
 
-/** Client uploads live in R2 under the user until a draft claims them. */
-export async function storeUpload(ctx: JmapContext, body: ArrayBuffer, type: string, name: string | null) {
+/** Client uploads live in R2 under the user until a draft or Drive item claims them. */
+export async function storeUpload(ctx: JmapContext, body: ArrayBuffer, type: string, name: string | null, accountId = ctx.accountId) {
 	if (body.byteLength > LIMITS.maxSizeUpload) return null;
 	const id = newId("upl");
 	await ctx.env.BUCKET.put(uploadKey(ctx, id), body, {
 		httpMetadata: { contentType: type },
 		customMetadata: { userId: ctx.auth.userId, ...(name ? { name } : {}) },
 	});
-	return { accountId: ctx.accountId, blobId: uploadBlobId(id), type, size: body.byteLength };
+	return { accountId, blobId: uploadBlobId(id), type, size: body.byteLength };
 }
 
 export async function readUpload(ctx: JmapContext, uploadId: string) {
@@ -61,12 +63,26 @@ export async function storeRawDraftMime(ctx: JmapContext, messageId: string, raw
 export async function readBlob(ctx: JmapContext, blobId: string): Promise<{ body: ReadableStream | ArrayBuffer; type: string; name: string | null; size: number } | null> {
 	const decoded = decodeBlobId(blobId);
 	if (!decoded) return null;
-	const accessible = await listAccessibleMailboxIdSet(ctx);
-
 	if (decoded.kind === "up") {
 		const upload = await readUpload(ctx, decoded.id);
 		return upload ? { body: upload.content, type: upload.type, name: upload.name, size: upload.content.byteLength } : null;
 	}
+	if (decoded.kind === "drv") {
+		const [user] = await ctx.db.select({ driveEnabled: users.driveEnabled }).from(users).where(eq(users.id, ctx.auth.userId)).limit(1);
+		if (!user || !user.driveEnabled) return null;
+		const [item] = await ctx.db
+			.select()
+			.from(driveItems)
+			.where(and(eq(driveItems.id, decoded.id), eq(driveItems.kind, "file"), isNull(driveItems.uploadId)))
+			.limit(1);
+		if (!item) return null;
+		const role = await getDriveRole(ctx.db, ctx.auth.userId, item);
+		if (!role) return null;
+		const object = await ctx.env.BUCKET.get(item.r2Key ?? driveObjectKey(item.ownerId, item.id));
+		if (!object) return null;
+		return { body: object.body, type: item.contentType || "application/octet-stream", name: item.name, size: item.size };
+	}
+	const accessible = await listAccessibleMailboxIdSet(ctx);
 	if (decoded.kind === "att") {
 		const [row] = await ctx.db
 			.select({ r2Key: messageAttachments.r2Key, filename: messageAttachments.filename, type: messageAttachments.contentType, size: messageAttachments.size, mailboxId: messages.mailboxId, status: messages.status, privateDraft: messages.privateDraft, userId: messages.userId })

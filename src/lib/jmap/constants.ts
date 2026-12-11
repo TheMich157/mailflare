@@ -1,9 +1,12 @@
 export const CAPABILITY_CORE = "urn:ietf:params:jmap:core";
 export const CAPABILITY_MAIL = "urn:ietf:params:jmap:mail";
 export const CAPABILITY_SUBMISSION = "urn:ietf:params:jmap:submission";
+export const CAPABILITY_FILENODE = "urn:ietf:params:jmap:filenode";
+export const CAPABILITY_QUOTA = "urn:ietf:params:jmap:quota";
+export const CAPABILITY_PRINCIPALS = "urn:ietf:params:jmap:principals";
 
 export const LIMITS = {
-	maxSizeUpload: 10 * 1024 * 1024,
+	maxSizeUpload: 64 * 1024 * 1024,
 	maxSizeRequest: 10 * 1024 * 1024,
 	maxCallsInRequest: 32,
 	maxObjectsInGet: 200,

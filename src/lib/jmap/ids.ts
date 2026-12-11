@@ -24,7 +24,7 @@ export function decodeMailboxRef(id: string): MailboxRef | null {
 	return null;
 }
 
-/** Blob ids name either a stored attachment, a message's raw MIME, or a client upload. */
+/** Blob ids name an attachment, a message's raw MIME, a client upload, or a Drive file. */
 export function attachmentBlobId(attachmentId: string): string {
 	return `att${SEP}${attachmentId}`;
 }
@@ -34,13 +34,24 @@ export function messageBlobId(messageId: string): string {
 export function uploadBlobId(uploadId: string): string {
 	return `up${SEP}${uploadId}`;
 }
-export function decodeBlobId(blobId: string): { kind: "att" | "msg" | "up"; id: string } | null {
+export function driveBlobId(itemId: string): string {
+	return `drv${SEP}${itemId}`;
+}
+export function decodeBlobId(blobId: string): { kind: "att" | "msg" | "up" | "drv"; id: string } | null {
 	const index = blobId.indexOf(SEP);
 	if (index < 0) return null;
 	const kind = blobId.slice(0, index);
 	const id = blobId.slice(index + 1);
-	if (!id || (kind !== "att" && kind !== "msg" && kind !== "up")) return null;
+	if (!id || (kind !== "att" && kind !== "msg" && kind !== "up" && kind !== "drv")) return null;
 	return { kind, id };
+}
+
+/** Virtual JMAP account id for items shared with the user in Webmail Drive. */
+export function sharedDriveAccountId(userId: string): string {
+	return `shared${SEP}${userId}`;
+}
+export function isSharedDriveAccount(accountId: string, userId: string): boolean {
+	return accountId === sharedDriveAccountId(userId);
 }
 
 export function identityId(mailboxId: string, address: string): string {

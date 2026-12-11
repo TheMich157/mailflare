@@ -36,7 +36,7 @@ export type JmapContext = {
 	 * Lookups shared by the read-only calls of one request. `null` while a
 	 * write runs, since it reads the state before and after its change.
 	 */
-	memo?: { mailboxes?: Promise<AccessibleMailbox[]>; scope?: Promise<ChangeScope> } | null;
+	memo?: { mailboxes?: Promise<AccessibleMailbox[]>; scope?: Promise<ChangeScope>; driveEnabled?: Promise<boolean> } | null;
 };
 
 export type JmapMethodHandler = (ctx: JmapContext, args: Record<string, unknown>) => Promise<Record<string, unknown> | JmapMethodError>;

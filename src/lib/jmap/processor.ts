@@ -1,7 +1,31 @@
-import { CAPABILITY_CORE, CAPABILITY_MAIL, CAPABILITY_SUBMISSION, LIMITS } from "./constants";
+import {
+	CAPABILITY_CORE,
+	CAPABILITY_FILENODE,
+	CAPABILITY_MAIL,
+	CAPABILITY_PRINCIPALS,
+	CAPABILITY_QUOTA,
+	CAPABILITY_SUBMISSION,
+	LIMITS,
+} from "./constants";
 import { JmapError } from "./errors";
 import { mailboxChanges, mailboxGet, mailboxQuery, mailboxSet } from "./mailboxes";
 import { emailChanges, emailGet, emailImport, emailQuery, emailQueryChanges, emailSet, emailUnsupported, searchSnippetGet, threadChanges, threadGet } from "./emails";
+import {
+	fileNodeChanges,
+	fileNodeCopy,
+	fileNodeGet,
+	fileNodeQuery,
+	fileNodeQueryChanges,
+	fileNodeSet,
+	isValidFileNodeAccountId,
+	principalGet,
+	principalQuery,
+	quotaGet,
+	quotaQuery,
+	shareNotificationGet,
+	shareNotificationQuery,
+	shareNotificationSet,
+} from "./filenodes";
 import { emailSubmissionChanges, emailSubmissionGet, emailSubmissionQuery, emailSubmissionSet, identityChanges, identityGet, identitySet } from "./identities";
 import { getEmailState } from "./state";
 import type { JmapContext, JmapInvocation, JmapMethodHandler, JmapRequest, JmapResponse } from "./types";
@@ -32,9 +56,29 @@ const METHODS: Record<string, JmapMethodHandler> = {
 	"EmailSubmission/changes": emailSubmissionChanges,
 	"EmailSubmission/queryChanges": async () => ({ type: "cannotCalculateChanges" }),
 	"EmailSubmission/set": emailSubmissionSet,
+	"FileNode/get": fileNodeGet,
+	"FileNode/query": fileNodeQuery,
+	"FileNode/changes": fileNodeChanges,
+	"FileNode/queryChanges": fileNodeQueryChanges,
+	"FileNode/set": fileNodeSet,
+	"FileNode/copy": fileNodeCopy,
+	"Quota/get": quotaGet,
+	"Quota/query": quotaQuery,
+	"Principal/get": principalGet,
+	"Principal/query": principalQuery,
+	"ShareNotification/get": shareNotificationGet,
+	"ShareNotification/query": shareNotificationQuery,
+	"ShareNotification/set": shareNotificationSet,
 };
 
-export const SUPPORTED_CAPABILITIES = new Set([CAPABILITY_CORE, CAPABILITY_MAIL, CAPABILITY_SUBMISSION]);
+export const SUPPORTED_CAPABILITIES = new Set([
+	CAPABILITY_CORE,
+	CAPABILITY_MAIL,
+	CAPABILITY_SUBMISSION,
+	CAPABILITY_FILENODE,
+	CAPABILITY_QUOTA,
+	CAPABILITY_PRINCIPALS,
+]);
 
 /** Every IETF JMAP capability lives in this namespace, including optional extensions. */
 const JMAP_CAPABILITY_NAMESPACE = "urn:ietf:params:jmap:";
@@ -126,7 +170,11 @@ export async function processRequest(ctx: JmapContext, request: JmapRequest): Pr
 		}
 		try {
 			const args = resolveCreatedIds(resolveReferences(rawArgs ?? {}, responses), ctx.createdIds);
-			if (args.accountId !== undefined && args.accountId !== ctx.accountId && name !== "Core/echo") {
+			const accountAllowed = name === "Core/echo"
+				|| args.accountId === undefined
+				|| args.accountId === ctx.accountId
+				|| (name.startsWith("FileNode/") && isValidFileNodeAccountId(ctx, args.accountId));
+			if (!accountAllowed) {
 				responses.push(["error", { type: "accountNotFound" }, callId]);
 				continue;
 			}
