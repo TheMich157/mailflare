@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { folders, imapMessageUids, messages } from "@/db/schema";
 import { authenticateAppPassword } from "@/lib/auth/app-passwords";
+import { authenticateClientAccountPassword } from "@/lib/auth/client-password-auth";
 import { allowMailClientAuth } from "@/lib/mail/client-auth-limit";
 import { isUniqueConstraintError } from "@/lib/database-errors";
 import { storeMessageAttachments } from "@/lib/email/attachments";
@@ -135,9 +136,12 @@ export async function authenticateMailClient(
 ): Promise<MailClientAccount | null> {
 	if (!(await allowMailClientAuth(env, username))) return null;
 	const auth = await authenticateAppPassword(env, { secret: password, protocol, clientIp: ip || null });
-	if (!auth) return null;
-	if (auth.email.toLowerCase() !== username.trim().toLowerCase()) return null;
-	return { userId: auth.userId, email: auth.email, role: auth.user.role, mailboxIds: auth.mailboxIds };
+	if (auth && auth.email.toLowerCase() === username.trim().toLowerCase()) {
+		return { userId: auth.userId, email: auth.email, role: auth.user.role, mailboxIds: auth.mailboxIds };
+	}
+	const passwordAuth = await authenticateClientAccountPassword(env, { email: username, password });
+	if (!passwordAuth) return null;
+	return { userId: passwordAuth.userId, email: passwordAuth.email, role: passwordAuth.user.role, mailboxIds: passwordAuth.mailboxIds };
 }
 
 /** The mailbox a submission may send as, or null when the address is not one this account may send from. */

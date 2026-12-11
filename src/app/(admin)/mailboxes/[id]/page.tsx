@@ -35,7 +35,7 @@ import {
   updateMailboxSettings,
 } from "./utils";
 import { getMailboxesBase } from "../utils";
-import { isApexHostname } from "@/lib/company/domain-policy";
+import { hasDepartmentSuffix, isApexHostname } from "@/lib/company/domain-policy";
 import MailboxAvatarForm from "./MailboxAvatarForm";
 
 export default function MailboxSettingsPage() {
@@ -73,7 +73,10 @@ export default function MailboxSettingsPage() {
       updateMailboxSettings(mailboxId, {
         displayName,
         useAllDomains:
-          mailbox.data && mailbox.data.type !== "shared" && isApexHostname(mailbox.data.hostname)
+          mailbox.data &&
+          mailbox.data.type !== "shared" &&
+          isApexHostname(mailbox.data.hostname) &&
+          !hasDepartmentSuffix(mailbox.data.localPart)
             ? useAllDomains
             : false,
       }),
@@ -216,7 +219,7 @@ export default function MailboxSettingsPage() {
               disabled={mailbox.isLoading || updateName.isPending}
             />
           </div>
-          {mailbox.data && mailbox.data.type !== "shared" && isApexHostname(mailbox.data.hostname) && (
+          {mailbox.data && mailbox.data.type !== "shared" && isApexHostname(mailbox.data.hostname) && !hasDepartmentSuffix(mailbox.data.localPart) && (
             <label className="flex items-start gap-3 rounded-xl bg-neutral-50 p-4">
               <Checkbox
                 checked={useAllDomains}

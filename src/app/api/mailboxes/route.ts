@@ -74,14 +74,14 @@ export async function POST(request: Request) {
 	if (!canUseDomain) {
 		return NextResponse.json({ error: "Domain not found" }, { status: 404 });
 	}
+	const localPart = parsed.data.localPart.toLowerCase();
 	const apexPolicyError = getApexPolicyError({
 		hostname: domain.hostname,
 		isOfficialHolder: isOfficialHolder({ role: ownerRole, mailboxType }),
 		mailboxType,
+		localPart,
 	});
 	if (apexPolicyError) return NextResponse.json({ error: apexPolicyError }, { status: 403 });
-
-	const localPart = parsed.data.localPart.toLowerCase();
 	if (await isReportAddressReserved(env, domain.id, localPart)) return NextResponse.json({ error: "This address is reserved for DMARC reports" }, { status: 409 });
 	// Inbound routing resolves normalized local parts, so a mailbox that only
 	// differs by dots or a +tag would shadow the existing address either way.
@@ -102,6 +102,7 @@ export async function POST(request: Request) {
 		role: ownerRole,
 		mailboxType,
 		hostname: domain.hostname,
+		localPart,
 	});
 	await db.insert(mailboxes).values({
 		id,

@@ -2860,21 +2860,34 @@ impl Core {
         // The checks wait as long as the account's server timeout says (#252).
         let server_timeout = args.connection.server_timeout();
         let jmap_account_id = match args.mail_protocol {
-            MailProtocol::Jmap => Some(
-                net::timeouts::scope(
-                    server_timeout,
-                    crate::jmap::client::connect_as(
-                        password_account_config(&args, checked_as).proxy_owner(),
-                        &args.email,
-                        &args.username,
-                        &args.password,
-                        &args.jmap_url,
-                        None,
-                    ),
+            MailProtocol::Jmap => {
+                // Allow signing in directly with a regular Mailflare mail
+                // password by exchanging it for a scoped device JMAP token.
+                if let Some(minted) = crate::mailflare_admin::exchange_password_for_client_token(
+                    &args.jmap_url,
+                    &args.email,
+                    &args.password,
                 )
-                .await?
-                .account_id,
-            ),
+                .await
+                {
+                    args.password = minted.app_password;
+                }
+                Some(
+                    net::timeouts::scope(
+                        server_timeout,
+                        crate::jmap::client::connect_as(
+                            password_account_config(&args, checked_as).proxy_owner(),
+                            &args.email,
+                            &args.username,
+                            &args.password,
+                            &args.jmap_url,
+                            None,
+                        ),
+                    )
+                    .await?
+                    .account_id,
+                )
+            }
             MailProtocol::Imap => {
                 net::timeouts::scope(server_timeout, self.check_imap_smtp(&mut args, checked_as))
                     .await?;

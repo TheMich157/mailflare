@@ -306,6 +306,46 @@ pub async fn create_mailbox(
     parse_response(resp).await
 }
 
+/// Exchanges a user's regular Mailflare webmail email + password for a scoped
+/// device JMAP app password via `POST /api/auth/client-token`.
+///
+/// Returns `None` cleanly when the server is not Mailflare, when the caller
+/// entered an existing app password / API key, or when the exchange fails, so
+/// standard JMAP authentication can proceed uninterrupted.
+pub async fn exchange_password_for_client_token(
+    base_url: &str,
+    email: &str,
+    password: &str,
+) -> Option<MintedJmapCredentials> {
+    let trimmed_password = password.trim();
+    if trimmed_password.is_empty()
+        || trimmed_password.starts_with("mf_")
+        || !email.contains('@')
+    {
+        return None;
+    }
+    let base = normalize_server_url(base_url).ok()?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(8))
+        .user_agent("FlectarMail-Desktop/1.0")
+        .build()
+        .ok()?;
+    let resp = client
+        .post(format!("{base}/api/auth/client-token"))
+        .json(&serde_json::json!({
+            "email": email.trim(),
+            "password": password,
+            "label": "Flectar Mail Desktop",
+        }))
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    resp.json::<MintedJmapCredentials>().await.ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

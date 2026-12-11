@@ -83,6 +83,7 @@ export async function PATCH(request: Request, { params }: MailboxRouteParams) {
 			isOfficialHolder: isOfficialHolder({ role: existing.ownerRole, mailboxType: existing.type }),
 			mailboxType: existing.type === "shared" ? "shared" : "personal",
 			primaryHostname: existing.hostname,
+			localPart: existing.localPart,
 		})) {
 			return NextResponse.json(
 				{ error: "Only Official Holders (Admins) on the apex domain can enable 'Use all domains'." },

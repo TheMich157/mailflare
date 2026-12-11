@@ -24,7 +24,7 @@ import { SectionRowSkeleton } from "@/components/page-skeletons";
 import { clearMailboxesCache } from "@/components/mailbox-provider-utils";
 import { ProgressiveAvatarImage } from "@/components/progressive-avatar-image";
 import { authFetch } from "@/lib/auth/client";
-import { getDepartmentSubdomainLabel, isApexHostname } from "@/lib/company/domain-policy";
+import { DEPARTMENT_PRESET_SLUGS, getDepartmentBadgeLabel, hasDepartmentSuffix, isApexHostname } from "@/lib/company/domain-policy";
 import type { CurrentAccountResponse, Domain, MailboxOwner, MailboxesResponse } from "./types";
 import { formatAccountDateTime } from "../accounts/utils";
 import { getMailboxAddress, getMailboxesBase, getMailboxName } from "./utils";
@@ -46,8 +46,8 @@ export default function MailboxesPage() {
 	const [domainId, setDomainId] = useState("");
 	const [ownerUserId, setOwnerUserId] = useState("");
 	const [mailboxType, setMailboxType] = useState<"personal" | "shared">("personal");
-	const [addressMode, setAddressMode] = useState<"department" | "apex">("department");
-	const [departmentSubdomain, setDepartmentSubdomain] = useState("hr");
+	const [addressMode, setAddressMode] = useState<"department" | "hr" | "apex">("department");
+	const [departmentSlug, setDepartmentSlug] = useState("support");
 	const [createOpen, setCreateOpen] = useState(false);
 
 	const account = useQuery({
@@ -113,18 +113,16 @@ export default function MailboxesPage() {
 		});
 	}
 	const selectedOwner = mailboxOwners.find((owner) => owner.id === ownerUserId);
-	const canUseApex = mailboxType === "personal" && selectedOwner?.role === "admin";
-	const effectiveAddressMode: "department" | "apex" = canUseApex ? addressMode : "department";
+	const canUsePlainApex = mailboxType === "personal" && selectedOwner?.role === "admin";
+	const effectiveAddressMode: "department" | "hr" | "apex" =
+		addressMode === "apex" && !canUsePlainApex ? "department" : addressMode;
 
 	const create = useMutation({
 		mutationFn: async () => {
 			let resolvedDomainId = domainId || apexDomain?.id || "";
-			if (effectiveAddressMode === "department") {
-				const cleanDept = departmentSubdomain.trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
-				if (!cleanDept || !apexDomain) {
-					throw new Error("Enter a valid department subdomain (e.g. hr, support, dev)");
-				}
-				const targetHost = `${cleanDept}.${apexDomain.hostname}`.toLowerCase();
+			if (effectiveAddressMode === "hr") {
+				if (!apexDomain) throw new Error("Add your primary company domain first");
+				const targetHost = `hr.${apexDomain.hostname}`.toLowerCase();
 				const existingSub = allDomains.find((d) => d.hostname.toLowerCase() === targetHost);
 				if (existingSub) {
 					resolvedDomainId = existingSub.id;
@@ -132,7 +130,7 @@ export default function MailboxesPage() {
 					const subRes = await authFetch("/api/company/subdomains", {
 						method: "POST",
 						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({ department: cleanDept, parentDomainId: apexDomain.id }),
+						body: JSON.stringify({ department: "hr", parentDomainId: apexDomain.id }),
 					});
 					const subData = (await subRes.json()) as { domain?: Domain; error?: unknown };
 					if (!subRes.ok || !subData.domain) {
@@ -143,13 +141,20 @@ export default function MailboxesPage() {
 				}
 			}
 
+			const rawLocal = localPart.trim().toLowerCase();
+			const cleanDept = departmentSlug.trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
+			const finalLocalPart =
+				effectiveAddressMode === "department" && mailboxType === "personal"
+					? (rawLocal.includes(".") ? rawLocal : `${rawLocal}.${cleanDept}`)
+					: rawLocal;
+
 			const res = await authFetch("/api/mailboxes", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					domainId: resolvedDomainId,
 					...(mailboxType === "personal" ? { ownerUserId } : {}),
-					localPart: localPart.trim().toLowerCase(),
+					localPart: finalLocalPart,
 					displayName: displayName.trim(),
 					type: mailboxType,
 				}),
@@ -160,7 +165,7 @@ export default function MailboxesPage() {
 			setLocalPart("");
 			setDomainId("");
 			setOwnerUserId("");
-			setDepartmentSubdomain("hr");
+			setDepartmentSlug("support");
 			setAddressMode("department");
 			return json.id;
 		},
@@ -248,45 +253,64 @@ export default function MailboxesPage() {
 									placeholder={t("mailboxes.namePlaceholder")}
 								/>
 							</div>
-							{canUseApex ? (
-								<div className="grid grid-cols-2 gap-2">
-									<button
-										type="button"
-										onClick={() => setAddressMode("department")}
-										className={`rounded-xl border p-2.5 text-left transition-colors ${effectiveAddressMode === "department" ? "border-blue-500 bg-blue-50/70" : "border-neutral-200 bg-white hover:bg-neutral-50"}`}
-									>
-										<p className="text-xs font-semibold text-neutral-900">Department Subdomain</p>
-										<p className="mt-0.5 text-[11px] text-neutral-500">mail@{departmentSubdomain || "hr"}.{apexDomain?.hostname || "clipsyncloud.com"}</p>
-									</button>
+							<div className={`grid gap-2 ${canUsePlainApex ? "grid-cols-3" : "grid-cols-2"}`}>
+								<button
+									type="button"
+									onClick={() => {
+										setAddressMode("department");
+										if (mailboxType === "shared" && (!localPart.trim() || localPart === "mail")) setLocalPart("support");
+									}}
+									className={`rounded-xl border p-2.5 text-left transition-colors ${effectiveAddressMode === "department" ? "border-blue-500 bg-blue-50/70" : "border-neutral-200 bg-white hover:bg-neutral-50"}`}
+								>
+									<p className="text-xs font-semibold text-neutral-900">Department</p>
+									<p className="mt-0.5 truncate text-[11px] text-neutral-500">
+										{mailboxType === "shared"
+											? `support@${apexDomain?.hostname || "clipsyncloud.com"}`
+											: `name.${departmentSlug || "support"}@${apexDomain?.hostname || "clipsyncloud.com"}`}
+									</p>
+								</button>
+								<button
+									type="button"
+									onClick={() => {
+										setAddressMode("hr");
+										if (mailboxType === "shared" && (!localPart.trim() || localPart === "support")) setLocalPart("mail");
+									}}
+									className={`rounded-xl border p-2.5 text-left transition-colors ${effectiveAddressMode === "hr" ? "border-sky-500 bg-sky-50/70" : "border-neutral-200 bg-white hover:bg-neutral-50"}`}
+								>
+									<p className="text-xs font-semibold text-neutral-900">HR Subdomain</p>
+									<p className="mt-0.5 truncate text-[11px] text-neutral-500">mail@hr.{apexDomain?.hostname || "clipsyncloud.com"}</p>
+								</button>
+								{canUsePlainApex && (
 									<button
 										type="button"
 										onClick={() => setAddressMode("apex")}
 										className={`rounded-xl border p-2.5 text-left transition-colors ${effectiveAddressMode === "apex" ? "border-amber-500 bg-amber-50/70" : "border-neutral-200 bg-white hover:bg-neutral-50"}`}
 									>
-										<p className="text-xs font-semibold text-neutral-900">Official Holder (Apex)</p>
-										<p className="mt-0.5 text-[11px] text-neutral-500">name@{apexDomain?.hostname || "clipsyncloud.com"}</p>
+										<p className="text-xs font-semibold text-neutral-900">Official Holder</p>
+										<p className="mt-0.5 truncate text-[11px] text-neutral-500">name@{apexDomain?.hostname || "clipsyncloud.com"}</p>
 									</button>
-								</div>
-							) : (
+								)}
+							</div>
+							{!canUsePlainApex && mailboxType === "personal" && (
 								<p className="rounded-xl bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-900">
-									Only Official Holders (Admins) can use <strong>@{apexDomain?.hostname || "clipsyncloud.com"}</strong>. Department &amp; staff mailboxes use subdomains such as <strong>mail@hr.{apexDomain?.hostname || "clipsyncloud.com"}</strong>.
+									Only Official Holders (Admins) get plain <strong>name@{apexDomain?.hostname || "clipsyncloud.com"}</strong>. Staff use <strong>name.department@{apexDomain?.hostname || "clipsyncloud.com"}</strong> or <strong>@hr.{apexDomain?.hostname || "clipsyncloud.com"}</strong>.
 								</p>
 							)}
 							{effectiveAddressMode === "department" && (
 								<div className="space-y-1.5">
-									<Label>Department Subdomain</Label>
+									<Label>Department</Label>
 									<div className="flex flex-wrap gap-1.5">
-										{["hr", "support", "dev", "billing", "sales", "security", "info"].map((dept) => (
+										{DEPARTMENT_PRESET_SLUGS.map((dept) => (
 											<button
 												key={dept}
 												type="button"
 												onClick={() => {
-													setDepartmentSubdomain(dept);
-													if (mailboxType === "shared" && !localPart.trim()) setLocalPart("mail");
+													setDepartmentSlug(dept);
+													if (mailboxType === "shared") setLocalPart(dept);
 												}}
-												className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${departmentSubdomain === dept ? "border-blue-500 bg-blue-50 text-blue-700" : "border-neutral-200 bg-neutral-50 text-neutral-600 hover:border-blue-400"}`}
+												className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${(mailboxType === "shared" ? localPart === dept : departmentSlug === dept) ? "border-blue-500 bg-blue-50 text-blue-700" : "border-neutral-200 bg-neutral-50 text-neutral-600 hover:border-blue-400"}`}
 											>
-												@{dept}.{apexDomain?.hostname || "domain"}
+												{mailboxType === "shared" ? `${dept}@` : `.${dept}`}
 											</button>
 										))}
 									</div>
@@ -299,40 +323,47 @@ export default function MailboxesPage() {
 										id="mailbox-username"
 										value={localPart}
 										onChange={(event) => setLocalPart(event.target.value)}
-										placeholder={effectiveAddressMode === "department" ? "mail" : t("mailboxes.localPlaceholder")}
+										placeholder={effectiveAddressMode === "hr" ? "mail" : mailboxType === "shared" ? "support" : t("mailboxes.localPlaceholder")}
 										className="min-w-0 flex-1 rounded-none border-0 shadow-none focus-visible:border-0"
 									/>
-									<span className="flex items-center text-sm text-neutral-500">@</span>
-									{effectiveAddressMode === "department" ? (
+									{effectiveAddressMode === "department" && mailboxType === "personal" ? (
 										<>
+											<span className="flex items-center text-sm font-medium text-neutral-400">.</span>
 											<Input
-												aria-label="Department subdomain"
-												value={departmentSubdomain}
-												onChange={(event) => setDepartmentSubdomain(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
-												placeholder="hr"
+												aria-label="Department"
+												value={departmentSlug}
+												onChange={(event) => setDepartmentSlug(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
+												placeholder="support"
 												className="min-w-0 w-24 rounded-none border-0 shadow-none focus-visible:border-0"
 											/>
 											<span className="flex items-center pr-3 text-sm text-neutral-500">
-												.{apexDomain?.hostname || "clipsyncloud.com"}
+												@{apexDomain?.hostname || "clipsyncloud.com"}
 											</span>
 										</>
+									) : effectiveAddressMode === "hr" ? (
+										<span className="flex items-center px-3 text-sm font-medium text-sky-700">
+											@hr.{apexDomain?.hostname || "clipsyncloud.com"}
+										</span>
 									) : apexDomains.length > 1 ? (
-										<Select
-											aria-label={t("accounts.domain")}
-											containerClassName="max-w-[55%] rounded-none border-0 p-0"
-											className="h-full rounded-none border-0 bg-transparent px-3 text-sm text-amber-700 shadow-none"
-											value={domainId || apexDomain?.id || ""}
-											onChange={(event) => setDomainId(event.target.value)}
-										>
-											{apexDomains.map((domain) => (
-												<option key={domain.id} value={domain.id}>
-													{domain.hostname}
-												</option>
-											))}
-										</Select>
+										<>
+											<span className="flex items-center text-sm text-neutral-500">@</span>
+											<Select
+												aria-label={t("accounts.domain")}
+												containerClassName="max-w-[55%] rounded-none border-0 p-0"
+												className="h-full rounded-none border-0 bg-transparent px-3 text-sm text-amber-700 shadow-none"
+												value={domainId || apexDomain?.id || ""}
+												onChange={(event) => setDomainId(event.target.value)}
+											>
+												{apexDomains.map((domain) => (
+													<option key={domain.id} value={domain.id}>
+														{domain.hostname}
+													</option>
+												))}
+											</Select>
+										</>
 									) : (
 										<span className="flex items-center px-3 text-sm font-medium text-amber-700">
-											{apexDomain?.hostname || "clipsyncloud.com"}
+											@{apexDomain?.hostname || "clipsyncloud.com"}
 										</span>
 									)}
 								</div>
@@ -347,7 +378,7 @@ export default function MailboxesPage() {
 									!displayName.trim() ||
 									!localPart.trim() ||
 									!apexDomain ||
-									(effectiveAddressMode === "department" && !departmentSubdomain.trim()) ||
+									(effectiveAddressMode === "department" && mailboxType === "personal" && !departmentSlug.trim()) ||
 									create.isPending
 								}
 							>
@@ -384,8 +415,12 @@ export default function MailboxesPage() {
 							...mailbox,
 							hostname: mailbox.hostname ?? domainMap.get(mailbox.domainId) ?? "?",
 						};
-						const subLabel = getDepartmentSubdomainLabel(mailboxWithHostname.hostname);
-						const isOfficialApex = mailbox.type !== "shared" && isApexHostname(mailboxWithHostname.hostname);
+						const mailboxAddress = getMailboxAddress(mailboxWithHostname);
+						const deptBadge = getDepartmentBadgeLabel(mailboxAddress);
+						const isOfficialApex =
+							mailbox.type !== "shared" &&
+							isApexHostname(mailboxWithHostname.hostname) &&
+							!hasDepartmentSuffix(mailbox.localPart);
 
 						return (
 							<ListRow key={mailbox.id} asChild className={`${COLUMNS} px-5 py-4`}>
@@ -413,14 +448,14 @@ export default function MailboxesPage() {
 													Official Holder
 												</span>
 											)}
-											{subLabel && (
+											{deptBadge && (
 												<span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-800">
-													{subLabel}.
+													{deptBadge.label}
 												</span>
 											)}
 										</span>
 										<span className="block truncate no-font-mono text-sm text-neutral-500">
-											{getMailboxAddress(mailboxWithHostname)}
+											{mailboxAddress}
 										</span>
 									</span>
 									<span className="hidden md:block">

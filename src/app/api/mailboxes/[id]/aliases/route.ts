@@ -11,7 +11,7 @@ import { newId } from "@/lib/ids";
 import { getMailboxDomainAddresses } from "@/lib/mailboxes/domain-addresses";
 import { getMailboxSettingsAccess } from "@/lib/mailboxes/settings-access";
 import { normalizeRecipientLocalPart } from "@/lib/email/recipient-address";
-import { getApexPolicyError, isOfficialHolder } from "@/lib/company/domain-policy";
+import { getApexPolicyError, isAllowedCompanyHostname, isOfficialHolder } from "@/lib/company/domain-policy";
 import { mailboxAliasBodySchema, updateMailboxAliasSchema } from "@/lib/validators";
 import type { MailboxRouteParams } from "../types";
 
@@ -111,7 +111,10 @@ export async function GET(request: Request, { params }: MailboxRouteParams) {
 			: Promise.resolve([]),
 	]);
 
-	return NextResponse.json({ aliases, availableDomains });
+	return NextResponse.json({
+		aliases,
+		availableDomains: availableDomains.filter((d) => isAllowedCompanyHostname(d.hostname)),
+	});
 }
 
 export async function POST(request: Request, { params }: MailboxRouteParams) {
@@ -144,6 +147,7 @@ export async function POST(request: Request, { params }: MailboxRouteParams) {
 		hostname: domain.hostname,
 		isOfficialHolder: isOfficialHolder({ role: mailbox.ownerRole, mailboxType: mailbox.type }),
 		mailboxType: mailbox.type === "shared" ? "shared" : "personal",
+		localPart: parsed.data.generate ? "" : parsed.data.localPart,
 	});
 	if (apexPolicyError) return NextResponse.json({ error: apexPolicyError }, { status: 403 });
 

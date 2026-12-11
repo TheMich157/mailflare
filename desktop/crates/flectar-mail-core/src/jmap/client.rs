@@ -324,7 +324,12 @@ pub fn normalize_base_url(value: &str, email: &str) -> Result<String> {
             .map(|(_, domain)| domain.trim())
             .filter(|domain| !domain.is_empty())
             .ok_or_else(|| CoreError::Auth("enter a valid email address".into()))?;
-        format!("https://{domain}")
+        let lower_domain = domain.to_ascii_lowercase();
+        if lower_domain == "clipsyncloud.com" || lower_domain.ends_with(".clipsyncloud.com") {
+            "https://mail.clipsyncloud.com".to_owned()
+        } else {
+            format!("https://{domain}")
+        }
     } else if entered.contains("://") {
         entered.to_owned()
     } else {

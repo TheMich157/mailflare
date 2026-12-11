@@ -16,9 +16,9 @@ const createSubdomainSchema = z.object({
 		.string()
 		.trim()
 		.toLowerCase()
-		.min(1)
-		.max(32)
-		.regex(/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/, "Use lowercase letters, numbers, and hyphens"),
+		.refine((val) => val === "hr", {
+			message: "Only the hr subdomain is supported. Other departments use name.<department>@<domain>.",
+		}),
 	parentDomainId: z.string().min(1).optional(),
 });
 

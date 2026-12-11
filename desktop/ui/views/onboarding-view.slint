@@ -422,11 +422,11 @@ export component OnboardingView inherits Rectangle {
                 FormField {
                     enabled: !root.account-setup-in-progress;
                     height: 60px;
-                    label: root.account-protocol == "jmap" ? @tr("Password, app password, or API token") : @tr("Password or app password");
+                    label: root.account-protocol == "jmap" ? @tr("Mail password") : @tr("Password or app password");
                     label-color: root.muted-text;
                     value <=> root.account-password;
                     input-type: password;
-                    placeholder: root.account-protocol == "jmap" ? @tr("Password, app password, or API token") : @tr("Password or app password");
+                    placeholder: root.account-protocol == "jmap" ? @tr("Your regular mail password (or JMAP app password)") : @tr("Password or app password");
                 }
                 HorizontalBox {
                     height: root.button-height;
@@ -463,7 +463,7 @@ export component OnboardingView inherits Rectangle {
                     placeholder-text: @tr("Server address (optional)");
                 }
                 if root.account-protocol == "jmap" : Text {
-                    text: @tr("Leave blank to discover /.well-known/jmap from your email domain.");
+                    text: @tr("Sign in with your regular email password. Leave server blank for ClipSync Mail (auto-connects to mail.clipsyncloud.com).");
                     color: root.muted-text;
                     font-size: TypeScale.caption;
                     wrap: word-wrap; height: self.preferred-height;

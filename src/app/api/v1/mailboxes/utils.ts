@@ -43,13 +43,14 @@ export async function POST(request: Request) {
 	}
 	const [domain] = await db.select().from(domains).where(and(eq(domains.id, parsed.data.domainId), eq(domains.userId, auth.userId))).limit(1);
 	if (!domain) return NextResponse.json({ error: "Domain not found" }, { status: 404 });
+	const localPart = parsed.data.localPart.toLowerCase();
 	const apexPolicyError = getApexPolicyError({
 		hostname: domain.hostname,
 		isOfficialHolder: isOfficialHolder({ role: ownerRole, mailboxType }),
 		mailboxType,
+		localPart,
 	});
 	if (apexPolicyError) return NextResponse.json({ error: apexPolicyError }, { status: 403 });
-	const localPart = parsed.data.localPart.toLowerCase();
 	if (await isReportAddressReserved(env, domain.id, localPart)) return NextResponse.json({ error: "This address is reserved for DMARC reports" }, { status: 409 });
 	// Inbound routing resolves normalized local parts, so conflicts must too.
 	const [domainMailboxes, domainAliases] = await Promise.all([
@@ -64,6 +65,7 @@ export async function POST(request: Request) {
 		role: ownerRole,
 		mailboxType,
 		hostname: domain.hostname,
+		localPart,
 	});
 	await db.insert(mailboxes).values({ id, userId: ownerUserId, domainId: domain.id, localPart, displayName: parsed.data.displayName, type: mailboxType, useAllDomains });
 	try {

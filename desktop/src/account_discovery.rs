@@ -73,6 +73,22 @@ pub(super) fn suggest(
         notice.set_state("".into());
         return;
     };
+    if domain == "clipsyncloud.com" || domain.ends_with(".clipsyncloud.com") {
+        let clipsync_jmap = "https://mail.clipsyncloud.com/.well-known/jmap";
+        if protocol != MailProtocol::Jmap {
+            app.set_account_protocol("jmap".into());
+        }
+        app.set_jmap_url(clipsync_jmap.into());
+        FORM.with_borrow_mut(|form| form.jmap_url = Some(clipsync_jmap.to_owned()));
+        fill_username(app, email, Some(email.trim()));
+        notice.set_domain(domain.as_str().into());
+        notice.set_source("provider".into());
+        notice.set_mail_host("mail.clipsyncloud.com".into());
+        notice.set_trusted(true);
+        notice.set_confirmed(false);
+        notice.set_state("found".into());
+        return;
+    }
     let cached = FORM.with_borrow(|form| {
         form.found
             .as_ref()

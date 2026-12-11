@@ -71,6 +71,7 @@ export async function PATCH(request: Request, { params }: AdminMailboxRouteParam
 			}),
 			mailboxType: access.mailbox!.type as "personal" | "shared",
 			primaryHostname: access.mailbox!.hostname,
+			localPart: access.mailbox!.localPart,
 		})) {
 			return NextResponse.json(
 				{ error: "Only Official Holders (Admins) on the apex domain can enable 'Use all domains'." },
