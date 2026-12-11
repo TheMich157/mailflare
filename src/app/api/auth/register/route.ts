@@ -20,6 +20,7 @@ import { verifyTurnstileToken } from "@/lib/auth/turnstile";
 import { getDomainProvisioningError } from "@/lib/domains/errors";
 import { ensureBookingUsername } from "@/lib/booking/username";
 import { isUniqueConstraintError } from "@/lib/database-errors";
+import { getCompanyDomainLockError } from "@/lib/company/company-config";
 
 export async function POST(request: Request) {
 	const env = getEnv();
@@ -44,6 +45,10 @@ export async function POST(request: Request) {
 	}
 
 	const domainName = firstRunParsed.data.domain.toLowerCase().trim();
+	const domainLockError = getCompanyDomainLockError(domainName, env as unknown as Record<string, unknown>);
+	if (domainLockError) {
+		return NextResponse.json({ error: domainLockError }, { status: 403 });
+	}
 	const username = firstRunParsed.data.username.toLowerCase().trim();
 	const email = `${username}@${domainName}`;
 	const password = firstRunParsed.data.password;

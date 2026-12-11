@@ -7,6 +7,7 @@ import { domainListOwnerIds } from "@/lib/domains/utils";
 import { getDomainDnsView, summariseDomainDns } from "@/lib/domains/dns-view";
 import { getDomainProvisioningError } from "@/lib/domains/errors";
 import { mtaStsBlockedResponse } from "@/lib/deliverability/mta-sts-block-response";
+import { getCompanyDomainLockError } from "@/lib/company/company-config";
 import type { DnsStatusSummary } from "@/lib/dns-status";
 
 export async function GET(request: Request) {
@@ -42,6 +43,10 @@ export async function POST(request: Request) {
 	const parsed = addDomainSchema.safeParse(await request.json().catch(() => null));
 	if (!parsed.success) {
 		return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+	}
+	const lockError = getCompanyDomainLockError(parsed.data.hostname, env as unknown as Record<string, unknown>);
+	if (lockError) {
+		return NextResponse.json({ error: lockError }, { status: 403 });
 	}
 
 	try {

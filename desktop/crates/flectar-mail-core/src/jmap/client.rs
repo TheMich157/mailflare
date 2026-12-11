@@ -25,6 +25,40 @@ use url::Url;
 pub const CORE_CAPABILITY: &str = "urn:ietf:params:jmap:core";
 pub const MAIL_CAPABILITY: &str = "urn:ietf:params:jmap:mail";
 pub const SUBMISSION_CAPABILITY: &str = "urn:ietf:params:jmap:submission";
+pub const CLIPSYNC_PRIMARY_DOMAIN: &str = "clipsyncloud.com";
+pub const CLIPSYNC_MAIL_URL: &str = "https://mail.clipsyncloud.com";
+
+pub fn is_clipsync_email(email: &str) -> bool {
+    let Some((_, domain)) = email.trim().rsplit_once('@') else {
+        return false;
+    };
+    let domain = domain.trim().trim_end_matches('.').to_ascii_lowercase();
+    domain == CLIPSYNC_PRIMARY_DOMAIN || domain.ends_with(&format!(".{CLIPSYNC_PRIMARY_DOMAIN}"))
+}
+
+pub fn is_loopback_endpoint(value: &str) -> bool {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if lower == "localhost" || lower == "127.0.0.1" || lower == "::1" || lower == "[::1]" {
+        return true;
+    }
+    let candidate = if trimmed.contains("://") {
+        trimmed.to_owned()
+    } else {
+        format!("https://{trimmed}")
+    };
+    Url::parse(&candidate)
+        .ok()
+        .and_then(|url| url.host().map(|host| match host {
+            url::Host::Domain(h) => h.eq_ignore_ascii_case("localhost"),
+            url::Host::Ipv4(ip) => ip.is_loopback(),
+            url::Host::Ipv6(ip) => ip.is_loopback(),
+        }))
+        .unwrap_or(false)
+}
 const MAX_DISCOVERY_REDIRECTS: usize = 5;
 /// Bound for any one JMAP request, upload or download.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);

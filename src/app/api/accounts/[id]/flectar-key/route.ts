@@ -32,10 +32,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 		return NextResponse.json({ error: "Only the primary admin can manage admin accounts" }, { status: 403, headers: NO_STORE });
 	}
 	if (account.disabled) {
-		return NextResponse.json({ error: "Enable the account before generating a Flectar Mail key" }, { status: 409, headers: NO_STORE });
+		return NextResponse.json({ error: "Enable the account before generating a desktop key" }, { status: 409, headers: NO_STORE });
 	}
 	if (account.role === "admin" && account.id !== actor.id) {
-		return NextResponse.json({ error: "An admin can only mint their own Flectar Mail key" }, { status: 403, headers: NO_STORE });
+		return NextResponse.json({ error: "An admin can only mint their own ClipSync Mail desktop key" }, { status: 403, headers: NO_STORE });
 	}
 	const parsed = z.object({ stepUpToken: z.string().min(8).max(200) }).safeParse(await request.json().catch(() => null));
 	const sessionToken = getSessionTokenFromRequestHeaders(request);
@@ -49,7 +49,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 		return authError("verification_required", 401);
 	}
 
-	const jmap = await mintManagedAppPassword(access.env, new URL(request.url).origin, actor.id, account, "Flectar Mail");
+	const jmap = await mintManagedAppPassword(access.env, new URL(request.url).origin, actor.id, account, "ClipSync Mail Desktop");
 	return NextResponse.json({ jmap }, { status: 201, headers: NO_STORE });
 }
 export const dynamic = "force-dynamic";

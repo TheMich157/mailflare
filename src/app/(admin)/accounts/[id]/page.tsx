@@ -124,7 +124,7 @@ export default function AccountDetailsPage() {
 						value={account.forwardingEmail ?? ""}
 						disabled={!account.editable}
 						onChange={(event) => setAccount({ ...account, forwardingEmail: event.target.value || null })}
-						placeholder="destination@example.com"
+						placeholder="name.department@clipsyncloud.com"
 					/>
 					<p className="text-xs leading-5 text-neutral-500">
 						{t("settings.forwarding.hint")}

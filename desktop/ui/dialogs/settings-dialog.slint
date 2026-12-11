@@ -1014,13 +1014,15 @@ export component SettingsDialog inherits Rectangle {
     }
 
     pure function settings-section-visible(section: string) -> bool {
+        // ClipSync company build: hide third-party Flectar paid services and external sync.
+        if section == "Services" || section == "Sync" { return false; }
         // No notifications on this platform: nothing to set.
         if section == "Notifications" && SystemNotifications.availability == "" { return false; }
         // Agents' apps run on computers; phones have none to connect.
         if section == "Agents" && !AgentAccess.available { return false; }
         if root.settings-search-query == "" { return true; }
         let terms = section == "General"
-            ? @tr("general theme appearance palette app icon dock taskbar launcher language time clock 12-hour 24-hour workspace layout window frameless title bar renderer privacy remote images sync group messages date inbox tray background startup sign in login download location folder attachments save tabs conversations threads reduce motion animation accessibility text size font") + " " + @tr("sending undo send delay take back") + " " + @tr("large files share by link cloud storage nextcloud owncloud google drive onedrive expiry password")
+            ? @tr("general theme appearance palette app icon dock taskbar launcher language time clock 12-hour 24-hour workspace layout window frameless title bar renderer privacy remote images sync group messages date inbox tray background startup sign in login download location folder attachments save tabs conversations threads reduce motion animation accessibility text size font") + " " + @tr("sending undo send delay take back") + " " + @tr("large files share by link cloud storage clipsync drive expiry password")
                 + " " + @tr("spelling spell check dictionary misspelled words")
                 + " " + @tr("writing default text style font typeface text size")
                 + " " + @tr("send new messages from account sender address")
@@ -1029,11 +1031,9 @@ export component SettingsDialog inherits Rectangle {
                 + " " + @tr("mark read opened delay receipts")
                 + " " + @tr("system integration tray icon notification area close window minimized start automatically default email app mailto links")
             : section == "Accounts"
-            ? @tr("accounts profiles personal work colors providers gmail outlook imap pop3 jmap caldav carddav mail history server oauth security signatures")
+            ? @tr("accounts profiles personal work colors clipsync jmap caldav carddav mail history server security signatures")
             : section == "Company"
-            ? @tr("company mailflare team accounts admin mailboxes shared domain jmap provision employee")
-            : section == "Sync"
-            ? @tr("sync devices phone computer pair qr code recovery code encrypted backup setup server subscription billing trial plan price redeem passwords sign-ins")
+            ? @tr("company clipsync team accounts admin mailboxes shared domain jmap provision employee")
             : section == "Contacts"
             ? @tr("contacts people suggestions autocomplete recipients senders address book privacy clear")
             : section == "Rules"
@@ -1052,11 +1052,8 @@ export component SettingsDialog inherits Rectangle {
             ? @tr("network proxy socks http connect internet connection firewall tor vpn office no proxy")
             : section == "Agents"
             ? @tr("ai agents assistant local model llm mcp model context protocol automation connected apps access activity")
-            : section == "Services"
-            ? @tr("services flectar base account sign in subscription paid sync devices business email custom domain mailbox")
-            : @tr("about version credits contributors license flectar") + " " + @tr("Privacy policy")
-                + (root.privacy-consent-withdrawable ? " " + @tr("Withdraw consent…") : "")
-                + (Updates.offered ? " " + @tr("updates new version release download check") : "");
+            : @tr("about version clipsync") + " " + @tr("Privacy policy")
+                + (root.privacy-consent-withdrawable ? " " + @tr("Withdraw consent…") : "");
         return root.settings-search-matches(terms, root.settings-search-query);
     }
 
@@ -1217,12 +1214,7 @@ export component SettingsDialog inherits Rectangle {
     }
 
     private property <bool> account_form_valid: root.account_email != ""
-        && (root.account_password != "" || root.keeps_account_password)
-        && AccountDiscovery.ready
-        && (root.account_protocol == "jmap" || (
-            root.incoming_host != ""
-            && root.incoming_port != ""
-            && (!root.account_sends_mail || (root.smtp_host != "" && root.smtp_port != ""))));
+        && (root.account_password != "" || root.keeps_account_password);
 
     function edit-account(account: AccountRow) {
         if account.provider == "generic" {
@@ -1301,8 +1293,8 @@ export component SettingsDialog inherits Rectangle {
         AccountDiscovery.confirmed = false;
         root.account_username = "";
         root.account_password = "";
-        root.account_protocol = "imap";
-        root.jmap_url = "";
+        root.account_protocol = "jmap";
+        root.jmap_url = "https://mail.clipsyncloud.com";
         root.incoming_security = "tls";
         root.smtp_security = "tls";
         root.trusted_certificate_pem = "";
@@ -1554,8 +1546,7 @@ export component SettingsDialog inherits Rectangle {
                         if !root.search-has-results : Text { text: @tr("No settings found"); color: root.muted-text; font-size: TypeScale.secondary; wrap: word-wrap; }
                         if root.settings-section-visible("General") : SettingsNavItem { text: @tr("General"); icon: @image-url("../icons/lucide/filled/sliders.svg"); icon-color: root.settings-icon-color("General"); selected: root.settings_tab == "General"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "General"; } }
                         if root.settings-section-visible("Accounts") : SettingsNavItem { text: @tr("Accounts"); icon: @image-url("../icons/lucide/filled/account.svg"); icon-color: root.settings-icon-color("Accounts"); selected: root.settings_tab == "Accounts"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Accounts"; } }
-                        if root.settings-section-visible("Company") : SettingsNavItem { text: @tr("Company Mail"); icon: @image-url("../icons/lucide/filled/cloud.svg"); icon-color: root.settings-icon-color("Company"); selected: root.settings_tab == "Company"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Company"; } }
-                        if root.settings-section-visible("Sync") : SettingsNavItem { text: @tr("Sync"); icon: @image-url("../icons/lucide/filled/cloud-sync.svg"); icon-color: root.settings-icon-color("Sync"); selected: root.settings_tab == "Sync"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Sync"; } }
+                        if root.settings-section-visible("Company") : SettingsNavItem { text: @tr("Company Admin"); icon: @image-url("../icons/lucide/filled/cloud.svg"); icon-color: root.settings-icon-color("Company"); selected: root.settings_tab == "Company"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Company"; } }
                         if root.settings-section-visible("Contacts") : SettingsNavItem { text: @tr("Contacts"); icon: @image-url("../icons/lucide/filled/contacts.svg"); icon-color: root.settings-icon-color("Contacts"); selected: root.settings_tab == "Contacts"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Contacts"; } }
                         if root.settings-section-visible("Rules") : SettingsNavItem { text: @tr("Rules"); icon: @image-url("../icons/lucide/filled/filter.svg"); icon-color: root.settings-icon-color("Rules"); selected: root.settings_tab == "Rules"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Rules"; } }
                         if root.settings-section-visible("Translation") : SettingsNavItem { text: @tr("Translation"); icon: @image-url("../icons/lucide/filled/languages.svg"); icon-color: root.settings-icon-color("Translation"); selected: root.settings_tab == "Translation"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Translation"; } }
@@ -1565,7 +1556,6 @@ export component SettingsDialog inherits Rectangle {
                         if root.settings-section-visible("Data") : SettingsNavItem { text: @tr("Storage"); icon: @image-url("../icons/lucide/filled/database.svg"); icon-color: root.settings-icon-color("Data"); selected: root.settings_tab == "Data"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Data"; } }
                         if root.settings-section-visible("Network") : SettingsNavItem { text: @tr("Network"); icon: @image-url("../icons/lucide/filled/globe.svg"); icon-color: root.settings-icon-color("Network"); selected: root.settings_tab == "Network"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Network"; } }
                         if root.settings-section-visible("Agents") : SettingsNavItem { text: @tr("AI agents"); icon: @image-url("../icons/lucide/filled/bot.svg"); icon-color: root.settings-icon-color("Agents"); selected: root.settings_tab == "Agents"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Agents"; } }
-                        if root.settings-section-visible("Services") : SettingsNavItem { text: @tr("Services"); icon: @image-url("../icons/lucide/filled/cloud.svg"); icon-color: root.settings-icon-color("Services"); selected: root.settings_tab == "Services"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Services"; } }
                         if root.settings-section-visible("About") : SettingsNavItem { text: @tr("About"); icon: @image-url("../icons/lucide/filled/info.svg"); icon-color: root.settings-icon-color("About"); selected: root.settings_tab == "About"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "About"; } }
                         }
                         Rectangle { vertical-stretch: 1; }
@@ -3016,7 +3006,7 @@ export component SettingsDialog inherits Rectangle {
                             padding-bottom: 32px;
                             spacing: 14px;
                             SettingsPageTitle { label: @tr("Accounts"); title-color: root.title-color; }
-                            Text { height: max(root.compact ? 34px : 17px, self.preferred-height); text: @tr("Manage connected mailboxes and add providers. Drag an account to change its order everywhere."); color: root.secondary-text; font-size: TypeScale.secondary; wrap: word-wrap; }
+                            Text { height: max(root.compact ? 34px : 17px, self.preferred-height); text: @tr("Manage connected ClipSync Cloud mailboxes. Drag an account to change its order everywhere."); color: root.secondary-text; font-size: TypeScale.secondary; wrap: word-wrap; }
                             if root.sync_status != "" : CopyableDiagnostic {
                                 text: root.sync_status;
                                 text-color: root.secondary-text;
@@ -3156,44 +3146,18 @@ export component SettingsDialog inherits Rectangle {
                                 }
                             }
                             Rectangle {
-                                height: root.compact ? (root.oauth_in_progress ? 260px : 208px) : (root.oauth_in_progress ? 152px : 92px);
+                                height: root.compact ? 76px : 92px;
                                 background: root.surface;
                                 border-radius: LayoutMetrics.container-radius;
                                 border-width: 1px;
                                 border-color: root.border-subtle;
 
-                                if !root.compact : HorizontalBox {
-                                    padding: 20px;
+                                HorizontalBox {
+                                    padding: root.compact ? 14px : 20px;
                                     spacing: 10px;
                                     ProviderButton {
                                         horizontal-stretch: 1;
-                                        text: @tr("Add Gmail");
-                                        icon: @image-url("../icons/brand/gmail.svg");
-                                        enabled: !root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving && root.google_oauth_available;
-                                        tooltip-text: root.google_oauth_available ? "" : root.google-keys-help ? @tr("Add app keys in Sign-in settings to enable this provider.") : @tr("For Gmail with an app password, use Add mail account.");
-                                        foreground: root.body-text;
-                                        muted: root.muted-text;
-                                        surface: root.surface-raised;
-                                        hover-surface: root.accent-soft;
-                                        button-border: root.border-subtle;
-                                        clicked => { root.start_oauth("gmail"); }
-                                    }
-                                    ProviderButton {
-                                        horizontal-stretch: 1;
-                                        text: @tr("Add Outlook");
-                                        icon: @image-url("../icons/brand/outlook.svg");
-                                        enabled: !root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving && root.microsoft_oauth_available;
-                                        tooltip-text: root.microsoft_oauth_available ? "" : @tr("Add app keys in Sign-in settings to enable this provider.");
-                                        foreground: root.body-text;
-                                        muted: root.muted-text;
-                                        surface: root.surface-raised;
-                                        hover-surface: root.accent-soft;
-                                        button-border: root.border-subtle;
-                                        clicked => { root.start_oauth("microsoft"); }
-                                    }
-                                    ProviderButton {
-                                        horizontal-stretch: 1;
-                                        text: @tr("Add mail account");
+                                        text: @tr("Add ClipSync Cloud account");
                                         icon: @image-url("../icons/lucide/outline/mail.svg");
                                         colorize-icon: true;
                                         enabled: !root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving;
@@ -3204,28 +3168,7 @@ export component SettingsDialog inherits Rectangle {
                                         button-border: root.border-subtle;
                                         clicked => { root.open_new_mail_account(); }
                                     }
-                                    if root.oauth_in_progress : Button {
-                                        height: 52px;
-                                        text: @tr("Cancel sign-in");
-                                        clicked => { root.cancel_oauth(); }
-                                    }
                                 }
-                                if root.compact : VerticalBox {
-                                    padding: 14px;
-                                    spacing: 8px;
-                                    ProviderButton { text: @tr("Add Gmail"); icon: @image-url("../icons/brand/gmail.svg"); enabled: !root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving && root.google_oauth_available; tooltip-text: root.google_oauth_available ? "" : root.google-keys-help ? @tr("Add app keys in Sign-in settings to enable this provider.") : @tr("For Gmail with an app password, use Add mail account."); foreground: root.body-text; muted: root.muted-text; surface: root.surface-raised; hover-surface: root.accent-soft; button-border: root.border-subtle; clicked => { root.start_oauth("gmail"); } }
-                                    ProviderButton { text: @tr("Add Outlook"); icon: @image-url("../icons/brand/outlook.svg"); enabled: !root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving && root.microsoft_oauth_available; tooltip-text: root.microsoft_oauth_available ? "" : @tr("Add app keys in Sign-in settings to enable this provider."); foreground: root.body-text; muted: root.muted-text; surface: root.surface-raised; hover-surface: root.accent-soft; button-border: root.border-subtle; clicked => { root.start_oauth("microsoft"); } }
-                                    ProviderButton { text: @tr("Add mail account"); icon: @image-url("../icons/lucide/outline/mail.svg"); colorize-icon: true; enabled: !root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving; foreground: root.body-text; muted: root.muted-text; surface: root.surface-raised; hover-surface: root.accent-soft; button-border: root.border-subtle; clicked => { root.open_new_mail_account(); } }
-                                    if root.oauth_in_progress : Button { height: LayoutMetrics.touch-target; text: @tr("Cancel sign-in"); clicked => { root.cancel_oauth(); } }
-                                }
-                            }
-                            // Touch screens show no tooltips, so say where Gmail
-                            // goes when app keys can't enable it here.
-                            if !root.google_oauth_available && !root.google-keys-help : Text {
-                                text: @tr("For Gmail with an app password, use Add mail account.");
-                                color: root.muted-text;
-                                font-size: TypeScale.caption;
-                                wrap: word-wrap;
                             }
                             if root.oauth_in_progress && root.oauth_authorization_url != "" : OAuthBrowserHelp {
                                 launch-failed: root.oauth_browser_error;
@@ -4397,7 +4340,7 @@ export component SettingsDialog inherits Rectangle {
                             padding-bottom: 32px;
                             spacing: 12px;
 
-                            SettingsPageTitle { label: @tr("Company Mail (Mailflare)"); title-color: root.title-color; }
+                            SettingsPageTitle { label: @tr("ClipSync Company Admin"); title-color: root.title-color; }
                             CompanyAdminPage {
                                 compact: root.compact;
                                 surface: root.surface;
@@ -4557,7 +4500,7 @@ export component SettingsDialog inherits Rectangle {
                             spacing: 14px;
 
                             SettingsPageTitle { label: @tr("About"); title-color: root.title-color; }
-                            Text { height: max(root.compact ? 34px : 17px, self.preferred-height); text: @tr("Flectar Mail, its makers, and its community."); color: root.secondary-text; font-size: TypeScale.secondary; vertical-alignment: center; wrap: word-wrap; }
+                            Text { height: max(root.compact ? 34px : 17px, self.preferred-height); text: @tr("Internal company mail & Drive client for ClipSync Cloud."); color: root.secondary-text; font-size: TypeScale.secondary; vertical-alignment: center; wrap: word-wrap; }
 
                             Rectangle {
                                 height: about-version.y + about-version.height + (root.compact ? 31px : 18px);
@@ -4573,14 +4516,14 @@ export component SettingsDialog inherits Rectangle {
                                     height: 62px;
                                     source: AppIcon.logo(AppIcon.variant);
                                     image-fit: contain;
-                                    accessible-label: @tr("Flectar Mail logo");
+                                    accessible-label: @tr("ClipSync Mail logo");
                                 }
                                 about-name := Text {
                                     x: 20px;
                                     y: 104px;
                                     width: parent.width - 40px;
                                     height: max(28px, self.preferred-height);
-                                    text: @tr("Flectar Mail");
+                                    text: @tr("ClipSync Mail");
                                     color: root.title-color;
                                     font-size: TypeScale.display-large;
                                     font-weight: 600;
@@ -4593,7 +4536,7 @@ export component SettingsDialog inherits Rectangle {
                                     y: about-name.y + about-name.height + 5px;
                                     width: parent.width - 40px;
                                     height: max(root.compact ? 34px : 17px, self.preferred-height);
-                                    text: @tr("A native mail client for a calm, private inbox.");
+                                    text: @tr("Connected exclusively to ClipSync Cloud (mail.clipsyncloud.com).");
                                     color: root.secondary-text;
                                     font-size: TypeScale.secondary;
                                     horizontal-alignment: center;
@@ -4885,8 +4828,7 @@ export component SettingsDialog inherits Rectangle {
                     if !root.search-has-results : Text { text: @tr("No settings found"); color: root.muted-text; font-size: TypeScale.secondary; wrap: word-wrap; }
                     if root.settings-section-visible("General") : SettingsNavItem { touch: true; text: @tr("General"); icon: @image-url("../icons/lucide/filled/sliders.svg"); icon-color: root.settings-icon-color("General"); selected: root.settings_tab == "General"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "General"; root.compact-nav-open = false; } }
                     if root.settings-section-visible("Accounts") : SettingsNavItem { touch: true; text: @tr("Accounts"); icon: @image-url("../icons/lucide/filled/account.svg"); icon-color: root.settings-icon-color("Accounts"); selected: root.settings_tab == "Accounts"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Accounts"; root.compact-nav-open = false; } }
-                    if root.settings-section-visible("Company") : SettingsNavItem { touch: true; text: @tr("Company Mail"); icon: @image-url("../icons/lucide/filled/cloud.svg"); icon-color: root.settings-icon-color("Company"); selected: root.settings_tab == "Company"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Company"; root.compact-nav-open = false; } }
-                    if root.settings-section-visible("Sync") : SettingsNavItem { touch: true; text: @tr("Sync"); icon: @image-url("../icons/lucide/filled/cloud-sync.svg"); icon-color: root.settings-icon-color("Sync"); selected: root.settings_tab == "Sync"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Sync"; root.compact-nav-open = false; } }
+                    if root.settings-section-visible("Company") : SettingsNavItem { touch: true; text: @tr("Company Admin"); icon: @image-url("../icons/lucide/filled/cloud.svg"); icon-color: root.settings-icon-color("Company"); selected: root.settings_tab == "Company"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Company"; root.compact-nav-open = false; } }
                     if root.settings-section-visible("Contacts") : SettingsNavItem { touch: true; text: @tr("Contacts"); icon: @image-url("../icons/lucide/filled/contacts.svg"); icon-color: root.settings-icon-color("Contacts"); selected: root.settings_tab == "Contacts"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Contacts"; root.compact-nav-open = false; } }
                     if root.settings-section-visible("Rules") : SettingsNavItem { touch: true; text: @tr("Rules"); icon: @image-url("../icons/lucide/filled/filter.svg"); icon-color: root.settings-icon-color("Rules"); selected: root.settings_tab == "Rules"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Rules"; root.compact-nav-open = false; } }
                     if root.settings-section-visible("Translation") : SettingsNavItem { touch: true; text: @tr("Translation"); icon: @image-url("../icons/lucide/filled/languages.svg"); icon-color: root.settings-icon-color("Translation"); selected: root.settings_tab == "Translation"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Translation"; root.compact-nav-open = false; } }
@@ -4896,7 +4838,6 @@ export component SettingsDialog inherits Rectangle {
                     if root.settings-section-visible("Data") : SettingsNavItem { touch: true; text: @tr("Storage"); icon: @image-url("../icons/lucide/filled/database.svg"); icon-color: root.settings-icon-color("Data"); selected: root.settings_tab == "Data"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Data"; root.compact-nav-open = false; } }
                     if root.settings-section-visible("Network") : SettingsNavItem { touch: true; text: @tr("Network"); icon: @image-url("../icons/lucide/filled/globe.svg"); icon-color: root.settings-icon-color("Network"); selected: root.settings_tab == "Network"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Network"; root.compact-nav-open = false; } }
                     if root.settings-section-visible("Agents") : SettingsNavItem { touch: true; text: @tr("AI agents"); icon: @image-url("../icons/lucide/filled/bot.svg"); icon-color: root.settings-icon-color("Agents"); selected: root.settings_tab == "Agents"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Agents"; root.compact-nav-open = false; } }
-                    if root.settings-section-visible("Services") : SettingsNavItem { touch: true; text: @tr("Services"); icon: @image-url("../icons/lucide/filled/cloud.svg"); icon-color: root.settings-icon-color("Services"); selected: root.settings_tab == "Services"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "Services"; root.compact-nav-open = false; } }
                     if root.settings-section-visible("About") : SettingsNavItem { touch: true; text: @tr("About"); icon: @image-url("../icons/lucide/filled/info.svg"); icon-color: root.settings-icon-color("About"); selected: root.settings_tab == "About"; accent: root.accent; accent-soft: root.accent-soft; body-text: root.body-text; muted-text: root.muted-text; clicked => { root.settings_tab = "About"; root.compact-nav-open = false; } }
                     Rectangle { vertical-stretch: 1; }
                 }
@@ -5256,8 +5197,8 @@ export component SettingsDialog inherits Rectangle {
                             VerticalBox {
                                 padding: 0px;
                                 spacing: 2px;
-                                Text { text: root.account_editing ? @tr("Edit {}", root.account_email) : @tr("Connect a mail account"); color: root.title-color; font-size: TypeScale.heading; font-weight: 700; overflow: elide; }
-                                Text { text: root.account_protocol == "jmap" ? @tr("Uses JMAP for mail sync and sending, with automatic discovery.") : root.account_protocol == "pop3" ? @tr("Downloads mail from a POP3 server to this device and sends through SMTP.") : @tr("Uses separate IMAP and SMTP servers for mail sync and sending."); color: root.faint-text; font-size: TypeScale.caption; overflow: elide; }
+                                Text { text: root.account_editing ? @tr("Edit {}", root.account_email) : @tr("Add ClipSync Cloud account"); color: root.title-color; font-size: TypeScale.heading; font-weight: 700; overflow: elide; }
+                                Text { text: @tr("Connects directly to mail.clipsyncloud.com with Mail and Webmail Drive."); color: root.faint-text; font-size: TypeScale.caption; overflow: elide; }
                             }
                             Rectangle { horizontal-stretch: 1; }
                             IconButton { width: LayoutMetrics.desktop-icon-button-size; height: LayoutMetrics.desktop-icon-button-size; icon: @image-url("../icons/lucide/outline/x.svg"); icon-color: root.secondary-text; idle-background: transparent; hover-background: root.accent-soft; tooltip-text: @tr("Close"); clicked => { root.account_form_open = false; } }
@@ -5276,78 +5217,11 @@ export component SettingsDialog inherits Rectangle {
                                 // An edit keeps the account's address: edits
                                 // find the account by it, so another address
                                 // would add another account.
-                                if !root.compact : HorizontalBox {
-                                    padding: 0px;
-                                    height: 57px;
-                                    spacing: 10px;
-                                    FormField { enabled: !root.account_setup_in_progress && !root.account_editing; horizontal-stretch: 1; label: @tr("Email address"); value <=> root.account_email; placeholder: @tr("name@example.com"); label-color: root.secondary-text; edited(value) => { root.suggest-servers(value); } }
-                                    FormField { enabled: !root.account_setup_in_progress; horizontal-stretch: 1; label: @tr("Username"); value <=> root.account_username; placeholder: @tr("Usually your email address"); label-color: root.secondary-text; }
-                                }
-                                if root.compact : VerticalBox {
-                                    padding: 0px;
-                                    height: 124px;
-                                    spacing: 10px;
-                                    FormField { enabled: !root.account_setup_in_progress && !root.account_editing; height: 57px; label: @tr("Email address"); value <=> root.account_email; placeholder: @tr("name@example.com"); label-color: root.secondary-text; edited(value) => { root.suggest-servers(value); } }
-                                    FormField { enabled: !root.account_setup_in_progress; height: 57px; label: @tr("Username"); value <=> root.account_username; placeholder: @tr("Usually your email address"); label-color: root.secondary-text; }
-                                }
-                                if !root.account_editing && AccountDiscovery.state != "" : AccountDiscoveryNotice { enabled: !root.account_setup_in_progress; text-color: root.secondary-text; }
-                                FormField { enabled: !root.account_setup_in_progress; height: 57px; label: root.account_protocol == "jmap" ? @tr("Mail password") : @tr("Password or app password"); value <=> root.account_password; placeholder: root.keeps_account_password ? @tr("Leave blank to keep the current one") : @tr("Your regular mail password (stored securely in keyring)"); input-type: password; label-color: root.secondary-text; }
-                                // POP3 mail exists only on this device, so an account
-                                // never switches to or from POP3.
-                                if !(root.account_editing && root.account_protocol == "pop3") : HorizontalBox {
-                                    padding: 0px;
-                                    height: root.compact ? LayoutMetrics.touch-target : LayoutMetrics.medium-control-height;
-                                    spacing: 8px;
-                                    Button { horizontal-stretch: 1; height: parent.height; text: @tr("IMAP"); enabled: !root.account_setup_in_progress; primary: root.account_protocol == "imap"; clicked => { root.choose-protocol("imap"); } }
-                                    if !root.account_editing : Button { horizontal-stretch: 1; height: parent.height; text: @tr("POP3"); enabled: !root.account_setup_in_progress; primary: root.account_protocol == "pop3"; clicked => { root.choose-protocol("pop3"); } }
-                                    Button { horizontal-stretch: 1; height: parent.height; text: @tr("JMAP"); enabled: !root.account_setup_in_progress; primary: root.account_protocol == "jmap"; clicked => { root.choose-protocol("jmap"); } }
-                                }
-                                if root.account_protocol == "jmap" : FormField { enabled: !root.account_setup_in_progress;
-                                    height: 57px;
-                                    label: @tr("Server address · Optional");
-                                    value <=> root.jmap_url;
-                                    placeholder: @tr("Discovered from your email domain");
-                                    label-color: root.secondary-text;
-                                }
-                                if root.account_protocol != "jmap" : HorizontalBox {
-                                    padding: 0px;
-                                    height: 57px;
-                                    spacing: 10px;
-                                    FormField { enabled: !root.account_setup_in_progress; horizontal-stretch: 1; label: root.account_protocol == "pop3" ? @tr("POP3 server") : @tr("IMAP server"); value <=> root.incoming_host; placeholder: root.account_protocol == "pop3" ? @tr("pop.example.com") : @tr("imap.example.com"); label-color: root.secondary-text; }
-                                    FormField { enabled: !root.account_setup_in_progress; width: 88px; label: @tr("Port"); value <=> root.incoming_port; placeholder: MailPorts.incoming(root.account_protocol, root.incoming_security); label-color: root.secondary-text; }
-                                }
-                                if root.account_protocol != "jmap" && root.account_sends_mail : HorizontalBox {
-                                    padding: 0px;
-                                    height: 57px;
-                                    spacing: 10px;
-                                    FormField { enabled: !root.account_setup_in_progress; horizontal-stretch: 1; label: @tr("SMTP server"); value <=> root.smtp_host; placeholder: @tr("smtp.example.com"); label-color: root.secondary-text; }
-                                    FormField { enabled: !root.account_setup_in_progress; width: 88px; label: @tr("Port"); value <=> root.smtp_port; placeholder: MailPorts.smtp(root.smtp_security); label-color: root.secondary-text; }
-                                }
-                                if root.account_protocol == "imap" : Text {
-                                    text: @tr("Proton Bridge: use the local servers, ports and password shown in Bridge, and match its encryption settings.");
+                                FormField { enabled: !root.account_setup_in_progress && !root.account_editing; height: 57px; label: @tr("ClipSync email address"); value <=> root.account_email; placeholder: @tr("name@clipsyncloud.com"); label-color: root.secondary-text; edited(value) => { root.suggest-servers(value); } }
+                                FormField { enabled: !root.account_setup_in_progress; height: 57px; label: @tr("Mail password"); value <=> root.account_password; placeholder: root.keeps_account_password ? @tr("Leave blank to keep the current one") : @tr("Your ClipSync webmail password"); input-type: password; label-color: root.secondary-text; }
+                                Text {
+                                    text: @tr("Only @clipsyncloud.com and @hr.clipsyncloud.com accounts are supported. Server: mail.clipsyncloud.com.");
                                     color: root.secondary-text; font-size: TypeScale.caption; wrap: word-wrap; height: self.preferred-height;
-                                }
-                                if root.account_protocol != "jmap" : MailSecurityFields {
-                                    incoming-protocol: root.account_protocol;
-                                    incoming-security <=> root.incoming_security;
-                                    smtp-security <=> root.smtp_security;
-                                    incoming-port <=> root.incoming_port;
-                                    smtp-port <=> root.smtp_port;
-                                    enabled: !root.account_setup_in_progress;
-                                    sends-mail: root.account_sends_mail;
-                                    certificate-pem <=> root.trusted_certificate_pem;
-                                    import-certificate => { root.import_mail_certificate(); }
-                                }
-                                if root.account_protocol != "jmap" : MailAdvancedFields {
-                                    incoming-protocol: root.account_protocol;
-                                    expanded <=> root.account_advanced_open;
-                                    sends-mail <=> root.account_sends_mail;
-                                    incoming-login <=> root.incoming_login;
-                                    smtp-login <=> root.smtp_login;
-                                    smtp-username <=> root.smtp_username;
-                                    smtp-password <=> root.smtp_password;
-                                    keeps-smtp-password: root.keeps_smtp_password;
-                                    enabled: !root.account_setup_in_progress;
                                 }
                             }
                         }
@@ -5386,8 +5260,10 @@ export component SettingsDialog inherits Rectangle {
                                 primary: true;
                                 enabled: root.account_form_valid && !root.account_setup_in_progress;
                                 clicked => {
+                                    root.account_protocol = "jmap";
+                                    root.jmap_url = "https://mail.clipsyncloud.com";
                                     root.show_account_status = true;
-                                    root.add_password_account(root.account_protocol, root.account_email, root.account_username, root.account_password, root.jmap_url, root.incoming_host, root.incoming_port, root.smtp_host, root.smtp_port);
+                                    root.add_password_account("jmap", root.account_email, "", root.account_password, "https://mail.clipsyncloud.com", "", "993", "", "465");
                                 }
                             }
                         }

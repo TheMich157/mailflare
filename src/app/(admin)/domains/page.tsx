@@ -309,6 +309,9 @@ export default function DomainsPage() {
 
   return (
     <div className="space-y-6">
+      <div className="rounded-2xl border border-blue-100 bg-blue-50/60 px-4 py-3 text-xs leading-5 text-blue-900">
+        <strong>ClipSync Cloud Company Lock:</strong> Only <code>clipsyncloud.com</code> and <code>hr.clipsyncloud.com</code> are permitted on this workspace. External domains and other subdomains are blocked.
+      </div>
       <div className="flex items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl md:text-3xl font-medium">{t("domains.title")}</h1>
@@ -345,7 +348,7 @@ export default function DomainsPage() {
                     }
                   }}
                   onBlur={() => void inspectDomain()}
-                  placeholder="example.com"
+                  placeholder="clipsyncloud.com"
                 />
               </div>
               <div className="flex items-center justify-between gap-4 rounded-xl bg-neutral-50 px-4 py-3">

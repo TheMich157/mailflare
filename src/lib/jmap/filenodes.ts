@@ -1285,8 +1285,8 @@ export async function quotaGet(ctx: JmapContext, args: Record<string, unknown>) 
 		used,
 		...(limit !== null ? { hardLimit: limit } : {}),
 		scope: "account",
-		name: "Webmail Drive",
-		description: "Webmail Drive storage quota",
+		name: "ClipSync Drive",
+		description: "ClipSync Cloud Drive storage quota",
 		dataTypes: ["FileNode"],
 	};
 

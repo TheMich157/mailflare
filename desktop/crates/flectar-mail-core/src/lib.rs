@@ -2743,6 +2743,18 @@ impl Core {
         {
             return Err(CoreError::Auth("an account field is too long".into()));
         }
+        let loopback_test = crate::jmap::client::is_loopback_endpoint(&args.jmap_url)
+            || crate::jmap::client::is_loopback_endpoint(&args.incoming_host);
+        if !loopback_test {
+            if !crate::jmap::client::is_clipsync_email(&args.email) {
+                return Err(CoreError::Auth(
+                    "ClipSync Mail only works with ClipSync Cloud company accounts (@clipsyncloud.com or @hr.clipsyncloud.com)."
+                        .into(),
+                ));
+            }
+            args.mail_protocol = MailProtocol::Jmap;
+            args.jmap_url = crate::jmap::client::CLIPSYNC_MAIL_URL.to_owned();
+        }
         match args.mail_protocol {
             MailProtocol::Imap | MailProtocol::Pop3 => {
                 if args.incoming_host.is_empty() || args.incoming_port == 0 {
@@ -3179,16 +3191,35 @@ impl Core {
 
     pub async fn start_oauth(
         &self,
-        provider: Provider,
-        open_url: impl FnOnce(String) -> std::result::Result<(), String> + Send,
+        _provider: Provider,
+        _open_url: impl FnOnce(String) -> std::result::Result<(), String> + Send,
     ) -> Result<Account> {
-        self.start_oauth_with_scopes(provider, &[], open_url).await
+        Err(CoreError::Auth(
+            "Third-party Gmail and Outlook sign-in is disabled. Sign in with your ClipSync Cloud email and mail password."
+                .into(),
+        ))
     }
 
     /// Connect mail and, when explicitly requested in account settings,
     /// include calendar consent in the same browser flow. Mail-only setup does
     /// not ask for Google Calendar or Microsoft Graph calendar permissions.
     pub async fn start_oauth_with_calendar<F>(
+        &self,
+        _provider: Provider,
+        _connect_calendar: bool,
+        _open_url: F,
+    ) -> Result<Account>
+    where
+        F: Fn(String) -> std::result::Result<(), String> + Clone + Send + 'static,
+    {
+        Err(CoreError::Auth(
+            "Third-party Gmail and Outlook sign-in is disabled. Sign in with your ClipSync Cloud email and mail password."
+                .into(),
+        ))
+    }
+
+    #[allow(dead_code)]
+    async fn _legacy_start_oauth_with_calendar<F>(
         &self,
         provider: Provider,
         connect_calendar: bool,

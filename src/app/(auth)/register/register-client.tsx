@@ -355,7 +355,7 @@ export function RegisterClient() {
             <Input
               id="domain"
               name="domain"
-              placeholder="example.com"
+              placeholder="clipsyncloud.com"
               autoComplete="off"
               required
               onBlur={(event) => void onDomainBlur(event)}

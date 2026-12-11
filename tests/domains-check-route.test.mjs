@@ -25,14 +25,21 @@ const post = (body) => POST(new Request("http://localhost/api/domains/check", { 
 test("without Cloudflare credentials the check answers with a manual zone instead of failing", async () => {
 	globalThis.checkEnv = {};
 	globalThis.fetch = async () => { throw new Error("must not call the Cloudflare API"); };
-	const response = await post({ hostname: "Example.com" });
+	const response = await post({ hostname: "ClipSynCloud.com" });
 	assert.equal(response.status, 200);
-	assert.deepEqual((await response.json()).domain.zone.name, "example.com");
+	assert.deepEqual((await response.json()).domain.zone.name, "clipsyncloud.com");
 });
 
 test("skipDns answers with a manual zone even when credentials exist", async () => {
 	globalThis.checkEnv = { CF_TOKEN: "token" };
 	globalThis.fetch = async () => { throw new Error("must not call the Cloudflare API"); };
-	const response = await post({ hostname: "example.com", skipDns: true });
+	const response = await post({ hostname: "clipsyncloud.com", skipDns: true });
 	assert.equal(response.status, 200);
+});
+
+test("external domains are rejected by the ClipSync Cloud company lock", async () => {
+	globalThis.checkEnv = {};
+	globalThis.fetch = async () => { throw new Error("must not call the Cloudflare API"); };
+	const response = await post({ hostname: "example.com", skipDns: true });
+	assert.equal(response.status, 403);
 });

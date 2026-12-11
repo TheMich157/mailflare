@@ -10,6 +10,7 @@ import { summariseDomainDns } from "@/lib/domains/dns-view";
 import { getDomainProvisioningError } from "@/lib/domains/errors";
 import { mtaStsBlockedResponse } from "@/lib/deliverability/mta-sts-block-response";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
+import { getCompanyDomainLockError } from "@/lib/company/company-config";
 
 export async function GET(request: NextRequest) {
 	const env = getEnv();
@@ -51,6 +52,10 @@ export async function POST(request: Request) {
 	const parsed = addDomainSchema.safeParse(await request.json());
 	if (!parsed.success) {
 		return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+	}
+	const lockError = getCompanyDomainLockError(parsed.data.hostname, env as unknown as Record<string, unknown>);
+	if (lockError) {
+		return NextResponse.json({ error: lockError }, { status: 403 });
 	}
 
 	try {

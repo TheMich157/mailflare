@@ -119,9 +119,8 @@ export function clientMailSettings(
 	const smtpPort = envPort(env.MAIL_SMTP_PORT, 587);
 	const smtpsPort = envPort(env.MAIL_SMTPS_PORT, 465);
 	const domains = domainsFor(host, input.email ?? undefined);
-	const clipSync = domains.some((domain) => domain === "clipsyncloud.com" || domain.endsWith(".clipsyncloud.com"));
 	return {
-		displayName: clipSync ? "ClipSync Mail" : "Mailflare",
+		displayName: "ClipSync Mail",
 		domains,
 		imap: { host, port: imapPort || 993, security: security(env.MAIL_IMAP_SECURITY, imapPort || 993) },
 		smtp: { host: smtpHost, port: smtpPort || 587, security: security(env.MAIL_SMTP_SECURITY, smtpPort || 587) },

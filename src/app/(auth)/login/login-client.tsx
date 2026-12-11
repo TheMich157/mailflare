@@ -277,6 +277,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
             id="email"
             name="email"
             type="email"
+            placeholder="name@clipsyncloud.com"
             autoComplete="username webauthn"
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? "login-error" : undefined}

@@ -175,7 +175,7 @@ export default function AccountsPage() {
 
 	function mintFlectarKey(account: Account) {
 		if (account.role === "admin" && account.id !== currentUser?.id) {
-			setMessage("An admin can only mint their own Flectar Mail key.");
+			setMessage("An admin can only mint their own ClipSync Mail desktop key.");
 			return;
 		}
 		setMessage(null);
@@ -194,11 +194,11 @@ export default function AccountsPage() {
 				body: JSON.stringify({ stepUpToken }),
 			});
 			const data = (await response.json()) as { jmap?: { email: string; sessionUrl: string; appPassword: string }; error?: string };
-			if (!response.ok || !data.jmap) throw new Error(data.error ?? "Failed to mint Flectar Mail key");
+			if (!response.ok || !data.jmap) throw new Error(data.error ?? "Failed to mint desktop key");
 			setMintTarget(null);
 			setMintedFlectar(data.jmap);
 		} catch (error) {
-			setMessage(error instanceof Error ? error.message : "Failed to mint Flectar Mail key");
+			setMessage(error instanceof Error ? error.message : "Failed to mint desktop key");
 			return true;
 		} finally {
 			setMintingId(null);
@@ -322,14 +322,13 @@ export default function AccountsPage() {
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 				<div className="min-w-0 space-y-1">
 					<div className="flex flex-wrap items-center gap-2">
-						<span className="inline-flex items-center rounded-full bg-[#101828] px-2 py-0.5 text-[11px] font-semibold text-white">Flectar Mail</span>
-						<h2 className="text-sm font-semibold text-neutral-900">Desktop client for these accounts</h2>
+						<span className="inline-flex items-center rounded-full bg-[#101828] px-2 py-0.5 text-[11px] font-semibold text-white">ClipSync Mail Desktop</span>
+						<h2 className="text-sm font-semibold text-neutral-900">Native desktop client & Drive storage</h2>
 					</div>
-					<p className="text-xs leading-5 text-neutral-600">Sign into the Flectar Mail desktop app directly with your email and regular mail password (or mint an optional <strong>Flectar Key</strong> below).</p>
+					<p className="text-xs leading-5 text-neutral-600">Staff sign in directly with their ClipSync email and mail password — Webmail Drive storage connects automatically. You can also mint an optional one-time desktop key below.</p>
 				</div>
 				<div className="flex flex-wrap items-center gap-2">
-					<Button type="button" variant="outline" size="sm" className="h-8 rounded-lg text-xs" onClick={() => copyText("jmap-url", jmapUrl)}>{copiedField === "jmap-url" ? "Copied JMAP URL" : "Copy JMAP URL"}</Button>
-					<a href="https://github.com/TheMich157/mailflare/actions/workflows/build-desktop.yml" target="_blank" rel="noreferrer" className="inline-flex h-8 items-center rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700">Get Flectar Desktop</a>
+					<Button type="button" variant="outline" size="sm" className="h-8 rounded-lg text-xs" onClick={() => copyText("jmap-url", jmapUrl)}>{copiedField === "jmap-url" ? "Copied Server URL" : "Copy Server URL"}</Button>
 				</div>
 			</div>
 		</div>
@@ -497,8 +496,8 @@ export default function AccountsPage() {
 		<Dialog open={!!mintedFlectar} onOpenChange={(open) => { if (!open) setMintedFlectar(null); }}>
 			<DialogContent className="w-[min(520px,calc(100vw-32px))]">
 				<DialogHeader>
-					<DialogTitle>Flectar Mail Connection Key</DialogTitle>
-					<DialogDescription>Copy this one-time JMAP app password and paste it into Flectar Mail (Mailflare / Company Mail). It will not be shown again.</DialogDescription>
+					<DialogTitle>ClipSync Mail Desktop Key</DialogTitle>
+					<DialogDescription>Copy this one-time desktop app password. Staff can also sign into ClipSync Mail Desktop using their regular webmail password directly. This key will not be shown again.</DialogDescription>
 				</DialogHeader>
 				{mintedFlectar && <div className="space-y-3 text-sm">
 					<div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 space-y-2">
@@ -597,7 +596,7 @@ export default function AccountsPage() {
 			hasPasskey
 			action="admin.app_password"
 			targetUserId={mintTarget?.id}
-			title="Mint a Flectar Mail key"
+			title="Mint a ClipSync Mail desktop key"
 			description="Confirm it is you. The key is shown once and keeps working after you sign out."
 			onOpenChange={(open) => { if (!open) setMintTarget(null); }}
 			onAuthorized={mintFlectarKeyAfterStepUp}

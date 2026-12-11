@@ -4,6 +4,7 @@ import { getEnv } from "@/lib/cloudflare";
 import { authenticateClientAccountPassword } from "@/lib/auth/client-password-auth";
 import { allowMailClientAuth } from "@/lib/mail/client-auth-limit";
 import { mintClientAppPasswordForUser } from "@/lib/company/app-password";
+import { getCompanyEmailSignInError } from "@/lib/company/company-config";
 import { publicJmapOrigin } from "@/lib/jmap/public-origin";
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -27,6 +28,10 @@ export async function POST(request: Request) {
 	}
 
 	const email = parsed.data.email.toLowerCase();
+	const companyEmailError = getCompanyEmailSignInError(email, env as unknown as Record<string, unknown>);
+	if (companyEmailError) {
+		return NextResponse.json({ error: companyEmailError }, { status: 403, headers: NO_STORE });
+	}
 	if (!(await allowMailClientAuth(env, email))) {
 		return NextResponse.json({ error: "Too many sign-in attempts. Wait a minute and try again." }, { status: 429, headers: { ...NO_STORE, "Retry-After": "60" } });
 	}
@@ -44,7 +49,7 @@ export async function POST(request: Request) {
 		env,
 		origin,
 		{ id: auth.user.id, email: auth.user.email },
-		parsed.data.label ?? "Flectar Mail Desktop",
+		parsed.data.label ?? "ClipSync Mail Desktop",
 	);
 
 	return NextResponse.json(

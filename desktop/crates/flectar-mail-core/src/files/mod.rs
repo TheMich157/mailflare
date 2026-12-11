@@ -295,7 +295,7 @@ impl Core {
             .ok_or_else(|| err("Account was removed."))?;
         if config.auth_kind != AuthKind::Password {
             return Err(err(
-                "Connect storage using a Stalwart password or application-password account.",
+                "Connect storage using your ClipSync Cloud mail account.",
             ));
         }
         let secret =
@@ -305,7 +305,9 @@ impl Core {
         } else {
             &config.username
         };
-        if settings.webdav {
+        let is_loopback = crate::jmap::client::is_loopback_endpoint(&settings.endpoint)
+            || crate::jmap::client::is_loopback_endpoint(&config.jmap_url);
+        if settings.webdav && is_loopback {
             Ok(FileClient::Dav(
                 dav::DavClient::connect_as(
                     Owner::Account(account),
@@ -316,7 +318,10 @@ impl Core {
                 .await?,
             ))
         } else {
-            let endpoint = if settings.endpoint.is_empty() {
+            let endpoint = if !is_loopback && crate::jmap::client::is_clipsync_email(&config.email)
+            {
+                crate::jmap::client::CLIPSYNC_MAIL_URL
+            } else if settings.endpoint.is_empty() {
                 &config.jmap_url
             } else {
                 &settings.endpoint

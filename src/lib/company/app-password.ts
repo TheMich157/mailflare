@@ -24,7 +24,7 @@ export async function mintClientAppPasswordForUser(
 	env: CloudflareEnv,
 	requestOrigin: string,
 	user: { id: string; email: string },
-	label = "Flectar Mail",
+	label = "ClipSync Mail",
 ): Promise<MintedClientCredential> {
 	const db = getDb(env);
 	const [owned, shared] = await Promise.all([
@@ -41,7 +41,7 @@ export async function mintClientAppPasswordForUser(
 		id,
 		kind: "app",
 		userId: user.id,
-		name: label.trim().slice(0, 80) || "Flectar Mail",
+		name: label.trim().slice(0, 80) || "ClipSync Mail",
 		prefix,
 		keyHash: hash,
 		keySha256: sha256,
@@ -55,7 +55,7 @@ export async function mintClientAppPasswordForUser(
 	const origin = (env.APP_URL?.trim() || requestOrigin).replace(/\/+$/, "");
 	return {
 		id,
-		name: label.trim().slice(0, 80) || "Flectar Mail",
+		name: label.trim().slice(0, 80) || "ClipSync Mail",
 		email: user.email,
 		sessionUrl: `${origin}/.well-known/jmap`,
 		appPassword: fullKey,
@@ -75,7 +75,7 @@ export async function mintManagedAppPassword(
 	requestOrigin: string,
 	actorUserId: string,
 	user: { id: string; email: string },
-	label = "Flectar Mail",
+	label = "ClipSync Mail",
 ): Promise<MintedClientCredential> {
 	const minted = await mintClientAppPasswordForUser(env, requestOrigin, user, label);
 	await createAuditLog(env, {

@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Bot, Globe2, KeyRound, Mail, Palette, Users } from "@/components/icons";
+import { Bot, Globe2, KeyRound, Mail, Palette, ShieldCheck, Users } from "@/components/icons";
 import { useLanguage } from "@/components/language-provider";
 import type { TranslationKey } from "@/lib/i18n/types";
-import { AdminUpdateCard } from "@/components/admin-update-card";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { COMPANY_HR_SUBDOMAIN, COMPANY_MAIL_URL, COMPANY_NAME, COMPANY_PRIMARY_DOMAIN } from "@/lib/company/company-config";
 
 type AdminSection = {
 	href: string;
@@ -107,7 +107,7 @@ export default function AdminSettingsPage() {
 								<CardContent className="pt-4">
 									<p className="text-sm text-neutral-500">
 										{section.href === "/accounts"
-											? "Manage staff profiles, department inboxes (hr@, support@), directory roles, Discord links, and Flectar keys."
+											? "Manage ClipSync staff profiles, department inboxes (mail@hr., support@), roles, Discord links, and desktop access."
 											: t(section.descriptionKey)}
 									</p>
 								</CardContent>
@@ -118,7 +118,31 @@ export default function AdminSettingsPage() {
 			</div>
 			{user?.isPrimaryAdmin && (
 				<div className="mt-8">
-					<AdminUpdateCard />
+					<Card className="rounded-3xl border-0 bg-white p-6">
+						<CardHeader className="flex-row items-center gap-4 space-y-0 py-0">
+							<div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-blue-700">
+								<ShieldCheck className="h-5 w-5" />
+							</div>
+							<div>
+								<h2 className="text-base font-semibold leading-none">{COMPANY_NAME} Private Mail Workspace</h2>
+								<p className="mt-1 text-sm text-neutral-500">
+									Locked exclusively to {COMPANY_PRIMARY_DOMAIN} and {COMPANY_HR_SUBDOMAIN}.
+								</p>
+							</div>
+						</CardHeader>
+						<CardContent className="pt-5">
+							<dl className="grid gap-3 text-sm sm:grid-cols-2">
+								<div className="rounded-2xl bg-neutral-50 px-4 py-3">
+									<dt className="text-xs font-medium text-neutral-500">Permitted Domains</dt>
+									<dd className="mt-1 font-mono text-xs text-neutral-900">{COMPANY_PRIMARY_DOMAIN}, {COMPANY_HR_SUBDOMAIN}</dd>
+								</div>
+								<div className="rounded-2xl bg-neutral-50 px-4 py-3">
+									<dt className="text-xs font-medium text-neutral-500">Desktop & Drive Endpoint</dt>
+									<dd className="mt-1 font-mono text-xs text-neutral-900">{COMPANY_MAIL_URL}</dd>
+								</div>
+							</dl>
+						</CardContent>
+					</Card>
 				</div>
 			)}
 		</div>

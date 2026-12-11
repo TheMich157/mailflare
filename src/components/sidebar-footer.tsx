@@ -1,6 +1,5 @@
 "use client";
 
-import packageJson from "../../package.json";
 import { useSidebar } from "./sidebar-state";
 import { useShortcuts } from "./shortcuts";
 import { Keyboard } from "@/components/icons";
@@ -36,14 +35,13 @@ export function SidebarFooter() {
   );
 }
 
-/** The "Powered by Mailflare vX" credit, shared by the mail and Drive sidebars. */
+/** Company workspace credit, shared by the mail and Drive sidebars. */
 export function PoweredBy({ className = "px-1" }: { className?: string }) {
-	const { t } = useLanguage();
 	return (
       <p className={`${className} text-[11px] leading-4 text-[var(--rail-muted)]`}>
-        Flectar Mail
+        ClipSync Cloud
         <span className="mx-1" aria-hidden="true">·</span>
-        {t("navigation.poweredBy")} Mailflare v{packageJson.version}
+        Internal Mail
       </p>
 	);
 }

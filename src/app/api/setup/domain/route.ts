@@ -6,6 +6,7 @@ import { getPrimaryDomain } from "@/lib/user";
 import { setupDomainSchema } from "@/lib/validators";
 import { readJsonBody } from "@/lib/http/request";
 import { RequestBodyTooLargeError } from "@/lib/http/errors";
+import { getCompanyDomainLockError } from "@/lib/company/company-config";
 
 export async function POST(request: Request) {
 	const env = getEnv();
@@ -28,6 +29,10 @@ export async function POST(request: Request) {
 	const parsed = setupDomainSchema.safeParse(body);
 	if (!parsed.success) {
 		return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+	}
+	const lockError = getCompanyDomainLockError(parsed.data.hostname, env as unknown as Record<string, unknown>);
+	if (lockError) {
+		return NextResponse.json({ error: lockError }, { status: 403 });
 	}
 
 	try {

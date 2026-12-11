@@ -165,7 +165,7 @@ component FilesNavigation inherits Rectangle {
                                 }
                                 if self.expanded : FilesSidebarItem {
                                     row-height: root.touch-row;
-                                    label: @tr("Server storage");
+                                    label: @tr("Webmail Drive");
                                     icon: @image-url("../icons/lucide/filled/files.svg");
                                     own-color: SettingsIconPalette.storage;
                                     selected: parent.storage-shown && FilesUi.storage-accounts.length == 0;
@@ -809,12 +809,10 @@ export component FilesView inherits Rectangle {
                     label: account.email; selected: FilesUi.selected-account-id == account.id;
                     clicked(scope) => { root.navigate("account-id", "" + account.id, "attachments"); }
                 }
-                Text { text: @tr("Uses the selected account’s saved credentials."); color: AppTheme.secondary; font-size: TypeScale.caption; }
+                Text { text: @tr("Connects directly to ClipSync Webmail Drive (mail.clipsyncloud.com) using the selected account."); color: AppTheme.secondary; font-size: TypeScale.caption; wrap: word-wrap; }
                 VerticalBox {
                     alignment: start; padding: 0px; spacing: 8px;
-                    Select { height: LayoutMetrics.medium-control-height; vertical-stretch: 0; model: ["JMAP", "WebDAV"]; current-index: FilesUi.webdav ? 1 : 0; enabled: !FilesUi.busy; selected(value) => { FilesUi.webdav = self.current-index == 1; } }
-                    LineEdit { text <=> FilesUi.endpoint; input-label: @tr("Storage URL"); placeholder-text: FilesUi.webdav ? "https://mail.example.com/dav/file/username/" : "https://mail.example.com"; enabled: !FilesUi.busy; horizontal-stretch: 1; }
-                    Button { text: @tr("Connect"); primary: true; enabled: FilesUi.account > 0 && !FilesUi.busy; clicked => { root.connection-attempted = true; FilesUi.command("connect", FilesUi.endpoint, FilesUi.webdav ? "dav" : "jmap"); } }
+                    Button { text: @tr("Connect Webmail Drive"); primary: true; enabled: FilesUi.account > 0 && !FilesUi.busy; clicked => { root.connection-attempted = true; FilesUi.webdav = false; FilesUi.endpoint = "https://mail.clipsyncloud.com"; FilesUi.command("connect", "https://mail.clipsyncloud.com", "jmap"); } }
                 }
             }
                 }

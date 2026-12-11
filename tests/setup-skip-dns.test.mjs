@@ -71,14 +71,14 @@ async function fixture(t) {
 
 test("setup domain step with skipDns and no Cloudflare credentials returns a manual zone", async (t) => {
 	const f = await fixture(t);
-	const response = await f.setupDomain({ hostname: "Example.COM", skipDns: true });
+	const response = await f.setupDomain({ hostname: "ClipSynCloud.COM", skipDns: true });
 	const body = await response.json();
 	assert.equal(response.status, 200, JSON.stringify(body));
-	assert.equal(body.domain.hostname, "example.com");
+	assert.equal(body.domain.hostname, "clipsyncloud.com");
 	assert.equal(body.domain.zone.id, "manual");
-	assert.equal(body.domain.zone.name, "example.com");
+	assert.equal(body.domain.zone.name, "clipsyncloud.com");
 
-	const mx = await f.setupMx({ hostname: "example.com", skipDns: true });
+	const mx = await f.setupMx({ hostname: "clipsyncloud.com", skipDns: true });
 	const mxBody = await mx.json();
 	assert.equal(mx.status, 200, JSON.stringify(mxBody));
 	assert.equal(mxBody.hasExistingMx, false);
@@ -87,12 +87,12 @@ test("setup domain step with skipDns and no Cloudflare credentials returns a man
 
 test("missing Cloudflare credentials are treated as a manual domain even when skipDns is omitted", async (t) => {
 	const f = await fixture(t);
-	const response = await f.setupDomain({ hostname: "example.com" });
+	const response = await f.setupDomain({ hostname: "clipsyncloud.com" });
 	const body = await response.json();
 	assert.equal(response.status, 200, JSON.stringify(body));
 	assert.equal(body.domain.zone.id, "manual");
 
-	const mx = await f.setupMx({ hostname: "example.com" });
+	const mx = await f.setupMx({ hostname: "clipsyncloud.com" });
 	const mxBody = await mx.json();
 	assert.equal(mx.status, 200, JSON.stringify(mxBody));
 	assert.equal(mxBody.hasExistingMx, false);
@@ -102,14 +102,14 @@ test("missing Cloudflare credentials are treated as a manual domain even when sk
 test("skipDns skips the zone lookup even when a Cloudflare token is configured", async (t) => {
 	const f = await fixture(t);
 	globalThis.__mailflareNodeEnv.CF_TOKEN = "token-that-must-not-be-used";
-	const response = await f.setupDomain({ hostname: "example.com", skipDns: true });
+	const response = await f.setupDomain({ hostname: "clipsyncloud.com", skipDns: true });
 	const body = await response.json();
 	assert.equal(response.status, 200, JSON.stringify(body));
 	assert.equal(body.domain.zone.id, "manual");
 	assert.deepEqual(f.calls, []);
 
 	globalThis.__mailflareNodeEnv.CF_TOKEN = "token";
-	const lookedUp = await f.setupDomain({ hostname: "example.com" });
+	const lookedUp = await f.setupDomain({ hostname: "clipsyncloud.com" });
 	const lookedUpBody = await lookedUp.json();
 	assert.equal(lookedUp.status, 502);
 	assert.equal(f.calls.length, 1);
@@ -119,13 +119,16 @@ test("skipDns skips the zone lookup even when a Cloudflare token is configured",
 
 test("first-run setup domain plus register with skipDns records the domain as manually managed", async (t) => {
 	const f = await fixture(t);
-	const checked = await f.setupDomain({ hostname: "example.com", skipDns: true });
+	const rejected = await f.setupDomain({ hostname: "example.com", skipDns: true });
+	assert.equal(rejected.status, 403);
+
+	const checked = await f.setupDomain({ hostname: "clipsyncloud.com", skipDns: true });
 	const checkedBody = await checked.json();
 	assert.equal(checked.status, 200, JSON.stringify(checkedBody));
 	assert.equal(checkedBody.domain.zone.id, "manual");
 
 	const created = await f.register({
-		domain: "example.com",
+		domain: "clipsyncloud.com",
 		skipDns: true,
 		enableSending: true,
 		username: "ada",
@@ -138,11 +141,11 @@ test("first-run setup domain plus register with skipDns records the domain as ma
 
 	const domain = f.database.db.prepare("SELECT hostname, zone_id, dns_skipped, status FROM domains").get();
 	assert.ok(domain, "domain row was not written");
-	assert.equal(domain.hostname, "example.com");
+	assert.equal(domain.hostname, "clipsyncloud.com");
 	assert.equal(domain.zone_id, "manual");
 	assert.equal(Number(domain.dns_skipped), 1);
 	const user = f.database.db.prepare("SELECT email, role FROM users").get();
-	assert.equal(user.email, "ada@example.com");
+	assert.equal(user.email, "ada@clipsyncloud.com");
 	assert.equal(user.role, "admin");
 	const mailbox = f.database.db.prepare("SELECT local_part FROM mailboxes").get();
 	assert.equal(mailbox.local_part, "ada");

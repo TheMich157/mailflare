@@ -1,4 +1,19 @@
 import { getDomain } from "tldts";
+export {
+	COMPANY_HR_SUBDOMAIN,
+	COMPANY_MAIL_URL,
+	COMPANY_NAME,
+	COMPANY_PERMITTED_DOMAINS,
+	COMPANY_PRIMARY_DOMAIN,
+	COMPANY_PRODUCT_NAME,
+	COMPANY_SHORT_NAME,
+	COMPANY_WEBSITE_URL,
+	getCompanyDomainLockError,
+	getCompanyEmailSignInError,
+	getCompanyPrimaryDomain,
+	isCompanyEmailAddress,
+	isPermittedCompanyDomain,
+} from "./company-config";
 
 /** Only `hr.<domain>` is kept as a department subdomain; all other departments use `name.<department>@<domain>`. */
 export const ALLOWED_DEPARTMENT_SUBDOMAINS = ["hr"] as const;

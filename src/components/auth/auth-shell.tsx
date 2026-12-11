@@ -61,7 +61,7 @@ export function AuthShell({
           </div>
 
           <p className="mt-8 hidden max-w-sm text-sm leading-6 text-blue-100/70 lg:block">
-            Company mail for ClipSync. The same account opens here and in the Flectar Mail desktop app.
+            Private company mail and Drive workspace for ClipSync Cloud. Sign in with your @clipsyncloud.com or @hr.clipsyncloud.com account — works in webmail and the ClipSync Mail desktop app.
           </p>
         </section>
 

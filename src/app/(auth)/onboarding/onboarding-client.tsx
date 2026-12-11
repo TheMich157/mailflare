@@ -170,7 +170,7 @@ export function OnboardingClient() {
 									}
 								}}
 								onBlur={() => void inspectDomain()}
-								placeholder="example.com"
+								placeholder="clipsyncloud.com"
 							/>
 						</div>
 						<div className="flex items-center justify-between gap-4 rounded-2xl bg-neutral-50 px-4 py-3">

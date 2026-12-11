@@ -7,10 +7,10 @@ import { getLicenseEntitlements } from "@/lib/licenses/service";
 
 export const APP_SETTINGS_ID = "default";
 export const SHARE_META_SETTINGS_ID = "share_metadata_v1";
-export const DEFAULT_APP_NAME = "Mailflare";
+export const DEFAULT_APP_NAME = "ClipSync Mail";
 export const DEFAULT_SHARE_SITE_NAME = "ClipSync Cloud";
 export const DEFAULT_SHARE_TITLE = "ClipSync Cloud Mail";
-export const DEFAULT_SHARE_DESCRIPTION = "Private company webmail & team inbox for ClipSync Cloud.";
+export const DEFAULT_SHARE_DESCRIPTION = "Private company webmail, drive, and team inbox for ClipSync Cloud.";
 export const BRANDING_ICON_KEY = "branding/app-icon";
 
 type StoredShareMeta = {
